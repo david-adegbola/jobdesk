@@ -1,4 +1,5 @@
-/* JobDesk: "Tori × Muistikirja" design system (Figma: JobDesk redesign).
+/* Jobpult (formerly JobDesk): "Tori × Muistikirja" design system (Figma file: "JobDesk redesign").
+   The wordmark is always lowercase "jobpult" in Bricolage Grotesque ExtraBold, beside static/brand/jobpult-mark.svg.
    Bold colour blocks for what to notice, a calm paper notebook for what to read and write.
    Bricolage Grotesque (display), Instrument Sans (interface), Instrument Serif Italic (one word of emphasis).
    Token names match the Figma variables' code syntax. The older names further down are aliases, so pages
@@ -132,7 +133,7 @@ p { margin: 0 0 12px; }
   font-family: var(--font-display); font-weight: 800; font-size: 1.5rem; letter-spacing: -.02em;
 }
 .brand:hover { color: var(--text-primary); }
-.brand svg { flex: none; }
+.brand svg, .brand img { flex: none; display: block; }
 #nav {
   display: flex; gap: 4px; padding: 5px; border: 1.5px solid var(--border-strong); border-radius: var(--radius-full);
   background: var(--bg-surface);
@@ -569,6 +570,11 @@ label.field.inline > select { min-height: 40px; }
 }
 .login-art h2 { margin: 0; font-family: var(--font-display); font-size: clamp(2.5rem, 1.5rem + 3.5vw, 4rem); font-weight: 800; line-height: 1; letter-spacing: -.035em; }
 .login-art h2 .serif { display: block; font-size: 1.1em; letter-spacing: -.01em; }
+.login-art .brand, .login-art .brand:hover { color: var(--text-on-cobalt); }
+.login-art .brand span { display: inline; }      /* the wordmark stays beside the mark on phones too */
+.login-words { display: grid; gap: 16px; }
+.profile-mood { margin: 0 0 12px; font-family: var(--font-serif); font-style: italic; font-size: 1.375rem; color: var(--text-primary); }
+.login-support { margin: 0; font-size: 1.125rem; max-width: 32ch; color: var(--text-on-cobalt); }
 .login-shapes { display: flex; gap: 12px; flex-wrap: wrap; }
 .login-shapes span { height: 88px; width: 88px; border-radius: 28px; }
 .login-shapes span:nth-child(1) { width: 120px; border-radius: 60px; background: var(--block-coral); }

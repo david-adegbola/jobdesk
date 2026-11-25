@@ -1,5 +1,5 @@
 """CV helpers shared by the CV pages: the sample CV, LaTeX escaping, how experience text splits into entries,
-and download file names. The PDFs themselves are built by cv_pdf.py (JobDesk's own template)."""
+and download file names. The PDFs themselves are built by cv_pdf.py (Jobpult's own template)."""
 
 import re
 

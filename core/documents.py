@@ -220,7 +220,7 @@ def prepare(job, cv_content, profile=None, recipient=None, language="en", finnis
         method, model = "mock" if not settings.live else "copy", ""
         notice = (f"{llm.MOCK_LABEL} Mock mode copies facts from your CV; it doesn't write the text."
                   if not settings.live else
-                  "Without AI, JobDesk copies facts from your CV into the letter. Rewrite them in your own words, "
+                  "Without AI, Jobpult copies facts from your CV into the letter. Rewrite them in your own words, "
                   "or turn on “AI with your CV” under Account.")
     check = lambda sentences: verify.verify(sentences, facts, learning, missing)
 

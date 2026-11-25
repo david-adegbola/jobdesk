@@ -1,4 +1,4 @@
-"""Where JobDesk finds things. Everything comes from environment variables (see .env.example);
+"""Where Jobpult finds things. Everything comes from environment variables (see .env.example);
 the defaults suit a local checkout, and the server sets them in deploy/jobdesk.env and the
 uncommitted /srv/jobdesk/private.env.
 
@@ -45,7 +45,7 @@ EMAIL_PROVIDER = os.environ.get("JOBDESK_EMAIL_PROVIDER", "").strip()           
 AD_SLOTS = os.environ.get("JOBDESK_AD_SLOTS", "0") == "1"
 # Sign-up: anyone with an email address (1, default), or invitation codes only (0, e.g. for a closed pilot)
 OPEN_SIGNUP = os.environ.get("JOBDESK_OPEN_SIGNUP", "1") == "1"
-# The address in sign-in links (no trailing slash), e.g. https://jobdesk.example.fi
+# The address in sign-in links (no trailing slash), e.g. https://jobpult.com
 PUBLIC_URL = os.environ.get("JOBDESK_PUBLIC_URL", "http://localhost:8765").rstrip("/")
 # Pilot cost guard: AI checks per member per day on the Shortlist page
 AI_DAILY_LIMIT = int(os.environ.get("JOBDESK_AI_DAILY_LIMIT", "200"))

@@ -77,5 +77,5 @@ def start_worker():
         if _started:
             return
         _started = True
-        threading.Thread(target=_loop, name="jobdesk-tasks", daemon=True).start()
+        threading.Thread(target=_loop, name="jobpult-tasks", daemon=True).start()
     _wake.set()

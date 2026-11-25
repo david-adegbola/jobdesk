@@ -1,6 +1,6 @@
 # Default CV layout: origin and licences
 
-`jobdesk-cv.sty` was written for JobDesk on 2026-11-25 as a **clean-room** layout. It was built from a visual
+`jobdesk-cv.sty` was written for Jobpult on 2026-11-25 as a **clean-room** layout. It was built from a visual
 description of a reference CV's look (a PDF, not its source) and the published screenshots of hmemcpy/cv (commit
 `454c983`): centred name in small capitals, a label column, small-capital section titles with a rule, pale skill tags
 and a footer with the page count. **No LaTeX code was copied** from any repository or from the "Professional CV"

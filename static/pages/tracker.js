@@ -55,7 +55,7 @@ register({
     main.append(
       h("div", { class: "page-head" },
         h("div", null, h("h1", null, "Applications"), summaryLine),
-        h("div", { class: "page-head-side" }, h("a", { class: "btn secondary small", href: "/api/calendar.ics", download: "jobdesk.ics" }, "Add dates to my calendar"))),
+        h("div", { class: "page-head-side" }, h("a", { class: "btn secondary small", href: "/api/calendar.ics", download: "jobpult.ics" }, "Add dates to my calendar"))),
       h("div", { class: "trk-toolbar" }, search, filter, sort, density, hideClosed),
       board, backdrop, drawer, toast);
 

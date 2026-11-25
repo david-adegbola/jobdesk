@@ -1,4 +1,6 @@
-# JobDesk pilot: privacy notice (DRAFT)
+# Jobpult pilot: privacy notice (DRAFT)
+
+Jobpult (formerly JobDesk)
 
 > **Draft for review by Metropolia's data protection officer.** Everything in [square brackets] must be filled in or
 > confirmed before students are invited. This draft describes what the software actually does; it is not legal advice.

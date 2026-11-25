@@ -1,4 +1,4 @@
-// JobDesk entry point: load the pages (each registers itself, in nav order), then start.
+// Jobpult entry point: load the pages (each registers itself, in nav order), then start.
 import { start } from "./core.js";
 import "./pages/dashboard.js";
 import "./pages/discover.js";

@@ -73,7 +73,7 @@ const daysAgo = n => { const d = new Date(); d.setDate(d.getDate() - n); return 
 
 // The fit ring (fit.js): the CV comparison's rating when there is a current one, otherwise the keyword match
 
-// "Add a job": paste a link and JobDesk reads the ad's details for you to check, or fill them in by hand.
+// "Add a job": paste a link and Jobpult reads the ad's details for you to check, or fill them in by hand.
 // prefill comes from the bookmarklet or the Home page's paste bar: {url, title, text} (text = what was selected on the page)
 function addCard(state, onAdded, prefill) {
   const f = {};
@@ -81,7 +81,7 @@ function addCard(state, onAdded, prefill) {
     h("label", { class: "field" }, label, f[name] = h(attrs.tag || "input", { name, ...attrs, tag: null }));
   const out = h("div", { role: "status" });
   const share = h("input", { type: "checkbox" });
-  const link = h("input", { type: "url", name: "link", placeholder: "Paste a job link: JobDesk reads the ad for you", required: true,
+  const link = h("input", { type: "url", name: "link", placeholder: "Paste a job link: Jobpult reads the ad for you", required: true,
     "aria-label": "Link to the job ad", style: "flex: 1 1 24rem; min-width: 0" });
   const readBtn = h("button", { type: "submit" }, "Read this link");
   const details = h("form", { class: "grid", hidden: true, onsubmit: save },
@@ -148,7 +148,7 @@ function addCard(state, onAdded, prefill) {
     } catch (err) { out.replaceChildren(message(err.message, true)); }
   }
 
-  // The bookmarklet opens JobDesk on this page with the ad's address, title and any selected text
+  // The bookmarklet opens Jobpult on this page with the ad's address, title and any selected text
   const code = `javascript:(()=>{const t=String(getSelection()).slice(0,6000);` +
     `window.open(${JSON.stringify(location.origin + location.pathname)}+'#/myjobs?add='+encodeURIComponent(location.href)` +
     `+'&title='+encodeURIComponent(document.title.slice(0,200))+'&text='+encodeURIComponent(t))})()`;
@@ -156,13 +156,13 @@ function addCard(state, onAdded, prefill) {
     h("h2", null, "Add a job"),
     h("form", { class: "add-job-bar", onsubmit: read }, link, readBtn),
     h("p", { class: "muted small" }, "Jobs you add are private: only you see them. Most job sites describe their ads in a " +
-      "standard format that JobDesk reads; for others, check the details. Don't paste private contact details. ",
+      "standard format that Jobpult reads; for others, check the details. Don't paste private contact details. ",
       h("button", { type: "button", class: "link", onclick: () => { details.reset(); fill({ url: link.value.trim() }); out.replaceChildren(); } },
         "Fill in by hand instead")),
     h("details", { class: "menu small" }, h("summary", null, "Add jobs from any site with one click (bookmarklet)"),
       h("p", { class: "small" }, "Drag this button to your bookmarks bar: ",
-        h("a", { class: "btn secondary", href: code, onclick: e => e.preventDefault() }, "Save to JobDesk")),
-      h("p", { class: "muted small" }, "On a job ad, click it. JobDesk opens with the link filled in. If the site can't be read " +
+        h("a", { class: "btn secondary", href: code, onclick: e => e.preventDefault() }, "Save to Jobpult")),
+      h("p", { class: "muted small" }, "On a job ad, click it. Jobpult opens with the link filled in. If the site can't be read " +
         "(for example LinkedIn, which needs a sign-in), select the ad's text before clicking, and it is copied into the description.")),
     out, details);
 

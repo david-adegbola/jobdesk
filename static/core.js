@@ -1,4 +1,4 @@
-// JobDesk front end core: a small hash router and shared page helpers.
+// Jobpult front end core: a small hash router and shared page helpers.
 import { createCache, createNavigator } from "./nav.js";
 
 const navigation = createNavigator();
@@ -75,7 +75,7 @@ export async function getState(refresh) {
 
 function renderLogin(main) {
   document.body.classList.add("login-state");
-  document.title = "Sign in · JobDesk";
+  document.title = "Sign in · Jobpult";
   const feedback = h("div", { "aria-live": "polite" });
   let signup = false;
   let authConfig = { open_signup: true, dev_email: false };
@@ -124,10 +124,12 @@ function renderLogin(main) {
         " · ", h("a", { href: "/employers.html" }, "Post a job"), " · ", h("a", { href: "/privacy" }, "Privacy")));
   }
   draw();
-  const logo = h("span", { class: "brand" });
-  logo.innerHTML = '<svg width="48" height="48" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#FFE28A"/><circle cx="17" cy="17" r="8" fill="#2340D8"/></svg>';
-  const art = h("section", { class: "login-art", "aria-label": "JobDesk" }, logo,
-    h("h2", null, "Your future,", h("span", { class: "serif" }, "one tidy desk.")),
+  const logo = h("span", { class: "brand" },
+    h("img", { src: "/static/brand/jobpult-mark.svg", width: 48, height: 48, alt: "" }), h("span", null, "jobpult"));
+  const art = h("section", { class: "login-art", "aria-label": "Jobpult" }, logo,
+    h("div", { class: "login-words" },
+      h("h2", null, "Your future,", h("span", { class: "serif" }, "one desk at a time.")),
+      h("p", { class: "login-support" }, "Your applications, all at one desk.")),
     h("div", { class: "login-shapes", "aria-hidden": "true" }, h("span"), h("span"), h("span"), h("span")));
   main.replaceChildren(art, card);
   api("/api/auth/config").then(c => { authConfig = c; draw(); }).catch(() => {});
@@ -160,7 +162,7 @@ async function signedIn(user) {
 // Administrators: after the link, the six-digit code from their authenticator app
 function askForCode(main, ticket) {
   document.body.classList.add("login-state");
-  document.title = "Enter your code · JobDesk";
+  document.title = "Enter your code · Jobpult";
   const feedback = h("div", { "aria-live": "polite" });
   const input = h("input", { name: "code", id: "totp-code", inputmode: "numeric", autocomplete: "one-time-code",
     pattern: "[0-9]{6}", maxlength: 6, required: true, "aria-describedby": "totp-help" });
@@ -185,7 +187,7 @@ function askForCode(main, ticket) {
     h("button", { type: "submit" }, "Sign in"));
   main.replaceChildren(h("section", { class: "auth-card" },
     h("h1", null, "Enter your code"),
-    h("p", { class: "muted", id: "totp-help" }, "This is an administrator account. Open your authenticator app and enter the current code for JobDesk."),
+    h("p", { class: "muted", id: "totp-help" }, "This is an administrator account. Open your authenticator app and enter the current code for Jobpult."),
     feedback, form));
   input.focus();
 }
@@ -280,7 +282,7 @@ async function show(focusMain = false) {
   const ticket = navigation.begin();
   pageSignal = ticket.signal;
   markCurrent(page);
-  document.title = `${page.title} · JobDesk`;
+  document.title = `${page.title} · Jobpult`;
   const view = h("div", { class: "page-view", hidden: true });
   const skeleton = h("div", { class: "page-skeleton", role: "status", "aria-label": "Loading", hidden: true },
     h("span"), h("span"), h("span"));

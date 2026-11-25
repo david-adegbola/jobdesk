@@ -1,4 +1,4 @@
-# JobDesk pilot: accessibility statement (DRAFT)
+# Jobpult pilot: accessibility statement (DRAFT)
 
 > Draft. [Square brackets] must be filled in before the pilot starts.
 

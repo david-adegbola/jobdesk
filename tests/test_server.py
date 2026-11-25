@@ -189,7 +189,7 @@ class JobApiTests(unittest.TestCase):
                                       headers={"Cookie": ""})
         self.assertEqual(status, 200)
         mail = server.mailer.OUTBOX[-1]
-        self.assertEqual((mail["to"], mail["subject"]), ("student@example.test", "Create your JobDesk account"))
+        self.assertEqual((mail["to"], mail["subject"]), ("student@example.test", "Create your Jobpult account"))
         self.assertIsNone(db.get_user_by_email("student@example.test"))      # nothing until the link is opened
         token = self.last_link_token()
         status, signed_in, headers = self.request("POST", "/api/auth/verify", {"token": token},
@@ -201,7 +201,7 @@ class JobApiTests(unittest.TestCase):
         self.assertEqual(status, 400)                                         # a link works once
         self.assertIn("already used", error["error"])
         status, _ = self.request("POST", "/api/auth/link", {"email": "student@example.test"}, headers={"Cookie": ""})
-        self.assertEqual(server.mailer.OUTBOX[-1]["subject"], "Your JobDesk sign-in link")
+        self.assertEqual(server.mailer.OUTBOX[-1]["subject"], "Your Jobpult sign-in link")
 
     def test_the_answer_does_not_reveal_whether_an_account_exists(self):
         _, unknown = self.request("POST", "/api/auth/link", {"email": "nobody@example.test"}, headers={"Cookie": ""})

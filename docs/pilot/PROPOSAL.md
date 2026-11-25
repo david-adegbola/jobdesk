@@ -16,7 +16,7 @@ Students translate ads one by one, or skip Finnish-language ads and miss ones th
 
 ## What students get
 
-**JobDesk** is a small web app. Each student has a private account. Five things matter for the pilot:
+**Jobpult** is a small web app. Each student has a private account. Five things matter for the pilot:
 
 1. **Shortlist.** Paste up to 20 ads, or links to them. For each ad the student sees whether Finnish is *required*,
    *an advantage*, *not needed* or *unclear*, the exact sentence from the ad it is based on, and how many of their

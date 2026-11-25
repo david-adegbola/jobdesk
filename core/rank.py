@@ -4,7 +4,7 @@ rank(ads, skills, finnish_results, student_finnish) -> list, best first. For eac
 
 1. Skill match. Each skill in the student's list (e.g. "QGIS", "remote sensing", "Python") counts
    as matched when every significant word of it matches a word in the ad, using the same
-   Finnish-aware rule as the rest of JobDesk (core.text.word_matches: case endings, compounds).
+   Finnish-aware rule as the rest of Jobpult (core.text.word_matches: case endings, compounds).
    skill_score = 100 * matched skills / all skills. A skill that also appears in the title adds
    to a tie-break, not the score.
 2. Finnish tier, from the classifier result for that ad:

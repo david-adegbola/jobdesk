@@ -1,4 +1,4 @@
-# JobDesk data never goes into git: job ads, recruiter contacts and the tracker live in data/.
+# Jobpult data never goes into git: job ads, recruiter contacts and the tracker live in data/.
 # data/eval/ is the exception: the hand-labelled evaluation set is meant to be committed.
 data/*
 !data/eval/

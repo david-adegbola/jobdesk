@@ -55,7 +55,7 @@ def verify(secret, code, now=None):
     return found
 
 
-def provisioning_uri(secret, account, issuer="JobDesk"):
+def provisioning_uri(secret, account, issuer="Jobpult"):
     """The otpauth:// address authenticator apps read (from a QR code, or typed in)."""
     label = quote(f"{issuer}:{account}", safe="@:")
     return f"otpauth://totp/{label}?secret={secret}&issuer={quote(issuer)}&algorithm=SHA1&digits={DIGITS}&period={PERIOD}"

@@ -1,4 +1,9 @@
-# JobDesk
+# Jobpult
+
+*Your future, one desk at a time.* Jobpult was called JobDesk until November 2026; "pult", "pulpet" and "pulpetti" are
+the school desk in Danish, Norwegian, Swedish and Finnish. The wordmark is always lowercase **jobpult**, set in Bricolage
+Grotesque ExtraBold beside `static/brand/jobpult-mark.svg`. Environment variables, the database file, the session
+cookie and the server paths still use the old `jobdesk` name (see "Renaming leftovers" at the end).
 
 Jobs, internships, summer jobs and thesis positions anywhere in Finland, in every career field, for students,
 graduates and early-career people, including international students. It is built around one question international
@@ -36,7 +41,7 @@ and type of employment, 14 fields, all over Finland) to a development database; 
 
 ## Accessibility requirements
 
-Digital accessibility is a key product requirement. JobDesk targets **WCAG 2.1 Level AA** for
+Digital accessibility is a key product requirement. Jobpult targets **WCAG 2.1 Level AA** for
 all user-facing flows. Changes should preserve keyboard operation and visible focus, accessible
 names and form labels, sufficient text and control contrast, and content reflow at 320 CSS pixels
 and 200% zoom. Do not rely on color alone to convey meaning. Verify the affected flow with keyboard
@@ -106,14 +111,14 @@ evaluated or certified against WCAG 2.1 Level AA.
   approves it under **Account → Employer ads to review**. Approved ads are listed as source "Employer" until their
   deadline (60 days without one). The employer's contact details are never shown and are deleted 90 days after the
   decision.
-  **Add a job** (Saved jobs): paste a link and click **Read this link**. JobDesk reads the ad's schema.org
+  **Add a job** (Saved jobs): paste a link and click **Read this link**. Jobpult reads the ad's schema.org
   `JobPosting` data (title, employer, place, posting and closing dates, description), which most job
   sites publish for search engines; without it, only the page title and text are read. You check
   the details before saving. If the page can't be read (robots.txt disallows it, it needs a sign-in,
   or it didn't answer), the same form opens for you to fill in. Links are compared in a normalised
   form (no `www.`, tracking parameters, `#fragment` or trailing slash), so the same ad isn't saved
   twice, and adding a link that is already a shared listing saves that listing instead of copying
-  it. The **Save to JobDesk** bookmarklet opens this form from any job page, with the text you
+  it. The **Save to Jobpult** bookmarklet opens this form from any job page, with the text you
   selected copied into the description. Jobs you add are private unless you share them.
   `core/jobpage.py` does the reading; reading links is limited to 60 per member per hour.
 - **Shortlist a job** (My jobs): moves it to *Shortlisted* and compares it with your CV in the
@@ -137,7 +142,7 @@ evaluated or certified against WCAG 2.1 Level AA.
   ending with an honest Finnish line, closing and contacts. The email is the short "I just applied"
   note. Every written sentence cites CV facts and is checked like **Draft an answer**; buzzwords and
   em dashes are flagged. Edits are kept unless you confirm replacing them. Downloads: letter PDF
-  (LaTeX, JobDesk's own layout in `cv-templates/default/`; named like `Aino-Makela-Cover-Letter-Data-Analyst-EN.pdf`),
+  (LaTeX, Jobpult's own layout in `cv-templates/default/`; named like `Aino-Makela-Cover-Letter-Data-Analyst-EN.pdf`),
   letter text, the CV PDF, and the email via Copy or "Open in email". The writing runs in the
   background queue. AI writes the text only in live mode with "AI with your CV" on; otherwise CV
   facts are copied in for you to rewrite.
@@ -194,7 +199,7 @@ evaluated or certified against WCAG 2.1 Level AA.
   the sample is not saved to the account. Create multiple private Finnish or English CVs with
   profile, education, experience, skills, research/projects, certifications, languages and links.
   Edit, copy or delete a CV, then
-  view its formatted PDF in JobDesk's own LaTeX layout (`cv-templates/default/`, built by `cv_pdf.py`):
+  view its formatted PDF in Jobpult's own LaTeX layout (`cv-templates/default/`, built by `cv_pdf.py`):
   centered name and role, contact header, paragraph summary, labeled education and skills rows,
   dated experience entries with indented details, optional Hobbies, and the standard References
   section. Member CV PDFs are compiled on the server from saved data, in a locked-down LaTeX run, and cached
@@ -211,7 +216,7 @@ evaluated or certified against WCAG 2.1 Level AA.
 - **Administrators** are separate accounts (no CVs or applications), created on the command line with
   `scripts/create_admin.py`. They sign in with the emailed link **and** a six-digit code from an authenticator
   app (TOTP, RFC 6238). Being an administrator is the `is_admin` flag on the account; nothing depends on a
-  particular email address or name. User 1 is the system account "JobDesk": it owns the shared listings and
+  particular email address or name. User 1 is the system account "Jobpult": it owns the shared listings and
   can't sign in.
 
 ## AI and mock mode
@@ -291,7 +296,7 @@ What runs on the server (`deploy/systemd/`):
 - `jobdesk-jobs.timer`: the job check (`server.py --check-jobs`) at 06:00 and 15:00 Helsinki time; it also closes
   listings that are over and deletes old employer submissions.
 - `jobdesk-backup.timer`: a copy of the database every day in `/srv/jobdesk/backups`, 14 kept.
-- Caddy (`deploy/Caddyfile`): HTTPS and security headers; JobDesk handles accounts and `X-Robots-Tag`.
+- Caddy (`deploy/Caddyfile`): HTTPS and security headers; Jobpult handles accounts and `X-Robots-Tag`.
 
 ## Privacy
 
@@ -324,7 +329,7 @@ jobdesk/
 ├── language.py      Finnish / English / Swedish detection, used by the English switch
 ├── skills.py        What to study: skills asked for by role type vs. the member's CVs
 ├── match.py         match score and blockers
-├── cv_pdf.py        CV and cover letter PDFs (JobDesk's LaTeX layout in cv-templates/default/)
+├── cv_pdf.py        CV and cover letter PDFs (Jobpult's LaTeX layout in cv-templates/default/)
 ├── core/totp.py     authenticator codes for administrators (RFC 6238)
 ├── scripts/create_admin.py  creates an administrator account (asks in the terminal)
 ├── ics.py           calendar export
@@ -333,3 +338,11 @@ jobdesk/
 ├── deploy/          install.sh, deploy.sh, upload-data.sh, backup.sh, Caddyfile, systemd/
 └── data/            git-ignored: jobdesk.db, backups/
 ```
+
+## Renaming leftovers
+
+These still say `jobdesk` on purpose; renaming them needs a migration or a server change, so they are left for a
+later pass: the `JOBDESK_*` environment variables, `data/jobdesk.db` and its backup file names, the
+`jobdesk_session` cookie, the `jobdesk:` browser storage keys, calendar event ids (`@jobdesk.local`), the crawler's
+User-Agent and robots.txt token (`JobDesk/1.0`), the CV style file `jobdesk-cv.sty`, and everything in `deploy/`
+(the `jobdesk` system user, `/srv/jobdesk`, the systemd unit names).

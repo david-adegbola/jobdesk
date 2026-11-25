@@ -1,4 +1,4 @@
-"""Members' CVs as PDFs, in the default JobDesk layout (cv-templates/default/jobdesk-cv.sty).
+"""Members' CVs as PDFs, in the default Jobpult layout (cv-templates/default/jobdesk-cv.sty).
 
 render_tex(cv)            the LaTeX for a CV: every value the member wrote is escaped, so no input can run LaTeX
 build(cv, user_id)        the PDF bytes, from the cache when the CV hasn't changed, otherwise compiled
@@ -24,7 +24,7 @@ import unicodedata
 from pathlib import Path
 
 import config
-from cv_latex import _experience_blocks, _paragraphs, _rows  # the CV text format JobDesk already uses
+from cv_latex import _experience_blocks, _paragraphs, _rows  # the CV text format Jobpult already uses
 
 TEMPLATE_DIR = Path(__file__).resolve().parent / "cv-templates" / "default"
 STYLE_FILE = TEMPLATE_DIR / "jobdesk-cv.sty"
@@ -318,7 +318,7 @@ def compile_pdf(tex_source, pdflatex=None):
     executable = pdflatex or shutil.which("pdflatex")
     if not executable:
         raise FileNotFoundError("pdflatex is not installed.")
-    with _compile_lock, tempfile.TemporaryDirectory(prefix="jobdesk-cv-") as directory:
+    with _compile_lock, tempfile.TemporaryDirectory(prefix="jobpult-cv-") as directory:
         workdir = Path(directory)
         (workdir / "cv.tex").write_text(tex_source, encoding="utf-8")
         shutil.copyfile(STYLE_FILE, workdir / "jobdesk-cv.sty")

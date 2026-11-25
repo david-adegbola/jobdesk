@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a JobDesk administrator account. Run it yourself, in a terminal; it asks for everything.
+"""Create a Jobpult administrator account. Run it yourself, in a terminal; it asks for everything.
 
     python3 scripts/create_admin.py                                     # the database in JOBDESK_DATA (default data/)
 
@@ -38,8 +38,8 @@ def main():
         raise SystemExit("Run this in an interactive terminal (with ssh, add -t). It shows a secret key, so its "
                          "output must not go to a file or a log.")
     db.init()
-    print(f"JobDesk administrator set-up. Database: {db.DB_FILE}\n")
-    email = ask("Administrator email address (use one that has no JobDesk account): ").lower()
+    print(f"Jobpult administrator set-up. Database: {db.DB_FILE}\n")
+    email = ask("Administrator email address (use one that has no Jobpult account): ").lower()
     if db.get_user_by_email(email):
         raise SystemExit("That address already has an account. Use a separate address for the administrator.")
     name = ask("Display name [Administrator]: ") or "Administrator"
@@ -48,7 +48,7 @@ def main():
     grouped = " ".join(secret[i:i + 4] for i in range(0, len(secret), 4))
     print("\nAdd an account to your authenticator app. Choose 'enter a set-up key' (or scan a QR code made from")
     print("the address below on a device you trust). Type: time-based, 6 digits, every 30 seconds.\n")
-    print(f"  Account:    JobDesk ({email})")
+    print(f"  Account:    Jobpult ({email})")
     print(f"  Set-up key: {grouped}")
     print(f"  Address:    {totp.provisioning_uri(secret, email)}\n")
     print("This key is shown only now. Anyone who has it can make codes, so don't save it in a file or screenshot.\n")

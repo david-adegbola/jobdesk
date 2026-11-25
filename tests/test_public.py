@@ -62,6 +62,21 @@ class PublicPageTests(unittest.TestCase):
         status, body, headers = self.request("GET", path, headers={"Cookie": ""}, include_headers=True)
         return status, body.decode("utf-8") if isinstance(body, bytes) else body, headers
 
+    def test_pages_carry_the_jobpult_name_mark_and_icons(self):
+        _, body, _ = self.get("/jobs")
+        self.assertIn('<span>jobpult</span>', body)                       # the wordmark is lowercase
+        self.assertIn('src="/static/brand/jobpult-mark.svg" width="36" height="36"', body)
+        self.assertIn('rel="manifest" href="/static/manifest.webmanifest"', body)
+        self.assertIn('<meta property="og:site_name" content="Jobpult">', body)
+        self.assertNotIn("JobDesk", body)
+        for path, kind in (("/favicon.ico", "image/x-icon"), ("/apple-touch-icon.png", "image/png"),
+                           ("/static/manifest.webmanifest", "application/manifest+json"),
+                           ("/static/brand/jobpult-mark.svg", "image/svg+xml; charset=utf-8")):
+            status, raw, headers = self.request("GET", path, headers={"Cookie": ""}, include_headers=True)
+            self.assertEqual((status, headers["Content-Type"]), (200, kind), path)
+        _, privacy, _ = self.get("/privacy")
+        self.assertIn("Jobpult (formerly JobDesk)", privacy)
+
     def test_only_open_shared_feed_and_employer_ads_are_public(self):
         status, body, headers = self.get("/jobs")
         self.assertEqual((status, headers["X-Robots-Tag"]), (200, "index, follow"))

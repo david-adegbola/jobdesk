@@ -5,7 +5,7 @@ JOBDESK_EMAIL_BACKEND chooses how:
   smtp    a real email service over SMTP with STARTTLS. Brevo, Amazon SES, Postmark, Mailgun and most others
           offer SMTP, so no provider-specific code is needed. Settings:
             JOBDESK_SMTP_HOST, JOBDESK_SMTP_PORT (default 587), JOBDESK_SMTP_USER, JOBDESK_SMTP_PASSWORD,
-            JOBDESK_EMAIL_FROM (e.g. "JobDesk <signin@your-domain.fi>")
+            JOBDESK_EMAIL_FROM (e.g. "Jobpult <signin@your-domain.fi>")
   memory  tests: messages are kept in OUTBOX instead of being sent.
 
 The sending domain needs SPF and DKIM DNS records (the provider explains them), or sign-in emails land in spam.
@@ -53,7 +53,7 @@ def send(to, subject, text):
 
 
 def sign_in_text(url, new_account):
-    action = "create your JobDesk account" if new_account else "sign in to JobDesk"
+    action = "create your Jobpult account" if new_account else "sign in to Jobpult"
     return (f"Hi,\n\nOpen this link to {action}:\n\n{url}\n\n"
             "The link works once and expires in 15 minutes. If you didn't ask for it, you can ignore this email: "
-            "nothing happens until the link is opened.\n\nJobDesk")
+            "nothing happens until the link is opened.\n\nJobpult")

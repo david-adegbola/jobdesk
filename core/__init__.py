@@ -1,4 +1,4 @@
-"""JobDesk core: logic shared by the JobDesk server and other apps (for example a small Flask app).
+"""Jobpult core: logic shared by the Jobpult server and other apps (for example a small Flask app).
 
 Rules for everything in this package:
   * Python standard library only.

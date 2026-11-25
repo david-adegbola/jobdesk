@@ -1,6 +1,6 @@
-# Running a JobDesk pilot for Metropolia students
+# Running a Jobpult pilot for Metropolia students
 
-This is the checklist for a pilot server, separate from the administrator's own JobDesk. Everything a student enters
+This is the checklist for a pilot server, separate from the administrator's own Jobpult. Everything a student enters
 lives on this server only, and is deleted at the end of the pilot.
 
 ## 1. A separate server and database
@@ -36,12 +36,12 @@ JOBDESK_EMAIL_BACKEND=smtp            # with JOBDESK_SMTP_HOST/PORT/USER/PASSWOR
 JOBDESK_CV_TEMPLATE_OWNER=...
 ```
 
-**CV repository.** On every start, JobDesk imports the CVs it finds in `JOBDESK_CV_REPO/roles/` into the
+**CV repository.** On every start, Jobpult imports the CVs it finds in `JOBDESK_CV_REPO/roles/` into the
 administrator account. On a pilot server, point `JOBDESK_CV_REPO` at a copy that contains **only**
 `shared/cv-style.sty` (the template), not anyone's CVs. Member PDFs need that template, and nothing else from the
 repository.
 
-**AI provider.** With OpenRouter, JobDesk only allows providers that don't store or train on the data
+**AI provider.** With OpenRouter, Jobpult only allows providers that don't store or train on the data
 (`data_collection: "deny"`). Whichever provider is used, read its current data-processing terms and name it in the
 privacy notice. Only ad text is sent for the Finnish check. CV facts are sent for drafting, and only for students who
 turned AI drafting on.

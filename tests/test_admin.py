@@ -37,8 +37,8 @@ class TotpTests(unittest.TestCase):
         self.assertNotEqual(first, second)
         self.assertRegex(first, r"^[A-Z2-7]{32}$")
         uri = totp.provisioning_uri(first, "admin@example.test")
-        self.assertTrue(uri.startswith("otpauth://totp/JobDesk:admin@example.test?secret="))
-        self.assertIn("issuer=JobDesk", uri)
+        self.assertTrue(uri.startswith("otpauth://totp/Jobpult:admin@example.test?secret="))
+        self.assertIn("issuer=Jobpult", uri)
 
 
 class AdminAccountTests(unittest.TestCase):

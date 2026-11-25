@@ -135,7 +135,7 @@ register({
       h("div", null, h("p", { class: "overline", id: "dash-brief-title" }, "Your brief"),
         h("ul", null, brief(data).map(([text, href, label]) => h("li", null, text, href ? [" ", h("a", { href }, label)] : "")))));
 
-    const link = h("input", { type: "url", required: true, placeholder: "Paste a job link: JobDesk reads the ad for you", "aria-label": "Link to a job ad" });
+    const link = h("input", { type: "url", required: true, placeholder: "Paste a job link: Jobpult reads the ad for you", "aria-label": "Link to a job ad" });
     const quick = h("form", { class: "dash-quick", onsubmit: e => {
       e.preventDefault();
       location.hash = `#/myjobs?add=${encodeURIComponent(link.value.trim())}`;

@@ -2,7 +2,7 @@
 word_matches, which lets Finnish case endings and compounds still match.
 
 Moved here unchanged from match.py (which re-exports them), so the Flask app can use them without
-the rest of JobDesk.
+the rest of Jobpult.
 """
 
 import re

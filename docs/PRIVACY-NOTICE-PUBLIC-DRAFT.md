@@ -1,4 +1,6 @@
-# JobDesk: privacy notice for the public site (DRAFT)
+# Jobpult: privacy notice for the public site (DRAFT)
+
+Jobpult (formerly JobDesk)
 
 > **Superseded by the `/privacy` page** (`public.privacy_page()`), which is written from the server's own settings
 > and names who is responsible from `JOBDESK_PRIVACY_CONTROLLER`, `JOBDESK_PRIVACY_CONTACT` and `JOBDESK_HOSTING`.
@@ -10,14 +12,14 @@
 
 ## Who is responsible
 
-- **Controller:** [name of the person or company running JobDesk, Y-tunnus]
+- **Controller:** [name of the person or company running Jobpult, Y-tunnus]
 - **Contact:** [email address for privacy questions]
 
 ## Visitors to the public job pages (no account)
 
 Browsing `/jobs`, the landing pages and the job pages sets **no cookies** and stores nothing about you. The server's
 web log keeps the network address, time, page and browser name of each request for [N] days to keep the service
-secure and working (legitimate interest). Fonts, styles and scripts all come from JobDesk's own server: no third
+secure and working (legitimate interest). Fonts, styles and scripts all come from Jobpult's own server: no third
 party is contacted when you open a page.
 
 **Adverts:** there are none yet. If adverts are added (Google AdSense), they will be shown only after you choose in

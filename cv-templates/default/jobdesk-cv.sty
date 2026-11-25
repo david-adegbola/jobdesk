@@ -1,16 +1,16 @@
-% jobdesk-cv.sty: the default JobDesk CV layout. Written for JobDesk from a visual description (centred name in
+% jobdesk-cv.sty: the default Jobpult CV layout. Written for Jobpult from a visual description (centred name in
 % small capitals, a label column on the left, small-capital section titles with a rule, pale skill tags);
 % no code from other CV templates. MIT licence, see LICENSE in this folder.
 %
 % Options: en (default) or fi, which sets the hyphenation and the fixed words (page numbers, dates).
-% Macros (all arguments are already escaped by JobDesk; users never write LaTeX):
+% Macros (all arguments are already escaped by Jobpult; users never write LaTeX):
 %   \cvname{Name}{Target role}          the header
 %   \begin{cvrows} ... \end{cvrows}     rows with a label column; \cvrow{label}{text}
 %   \cvsection{Title}                   a section title with a rule
 %   \cvjob{Role}{Employer}              "Role at Employer" (bold); \cvat is the word "at"
 %   \cvtag{word}                        one skill tag
 \NeedsTeXFormat{LaTeX2e}
-\ProvidesPackage{jobdesk-cv}[2026/11/25 JobDesk CV layout]
+\ProvidesPackage{jobdesk-cv}[2026/11/25 Jobpult CV layout]
 
 \newif\ifcv@finnish
 \DeclareOption{fi}{\cv@finnishtrue}

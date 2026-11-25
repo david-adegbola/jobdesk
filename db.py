@@ -1,4 +1,4 @@
-"""All JobDesk data access. Shared job listings (tagged with career fields) sit beside user-owned application data."""
+"""All Jobpult data access. Shared job listings (tagged with career fields) sit beside user-owned application data."""
 
 import difflib
 import hashlib
@@ -10,7 +10,7 @@ from datetime import date, datetime, timedelta, timezone
 from config import DATA_DIR
 
 DB_FILE = DATA_DIR / "jobdesk.db"
-# User 1 is the system account "JobDesk": it owns the shared listings and news and has no email address, so
+# User 1 is the system account "Jobpult": it owns the shared listings and news and has no email address, so
 # nobody can sign in as it. Administrators are separate accounts with is_admin=1 (scripts/create_admin.py).
 SYSTEM_USER = 1
 
@@ -282,7 +282,7 @@ def init():
         if "cv_id" not in cv_import_columns:
             conn.execute("ALTER TABLE cv_imports ADD COLUMN cv_id INTEGER REFERENCES cvs(id) ON DELETE CASCADE")
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users (email COLLATE NOCASE) WHERE email IS NOT NULL")
-        conn.execute("INSERT OR IGNORE INTO users (id, name, is_admin) VALUES (1, 'JobDesk', 0)")
+        conn.execute("INSERT OR IGNORE INTO users (id, name, is_admin) VALUES (1, 'Jobpult', 0)")
         conn.execute("UPDATE users SET password_hash='' WHERE password_hash!=''")    # sign-in is by magic link only
         conn.execute(
             """INSERT OR IGNORE INTO news_user_state (user_id, item_id, is_read, is_saved)
@@ -1586,7 +1586,7 @@ def list_all_documents(user_id):
 
 
 def tailored_cv_ids(user_id):
-    """CVs JobDesk wrote for one job (they are never the member's main CV)."""
+    """CVs Jobpult wrote for one job (they are never the member's main CV)."""
     with connect() as conn:
         return {r[0] for r in conn.execute("SELECT tailored_cv_id FROM documents WHERE user_id=? AND tailored_cv_id IS NOT NULL",
                                            (user_id,))}

@@ -204,7 +204,7 @@ def describe(f):
     h1 = f"{field}: {noun[0].lower()}{noun[1:]} in {place}" if field else f"{noun} in {place}"
     if f["no_finnish"]:
         h1 += " where Finnish isn't required"
-    title = f"{h1} · JobDesk"
+    title = f"{h1} · Jobpult"
     description = (f"Open {noun.lower()} in {place}" + (f" in {field.lower()}" if field else "")
                    + (", where Finnish isn't required" if f["no_finnish"] else "")
                    + ", for students, graduates and early-career people. Updated twice a day; every ad links to the original.")
@@ -267,6 +267,7 @@ def card(job):
 
 def layout(title, description, body, canonical, robots=INDEX, extra_head=""):
     url = config.PUBLIC_URL.rstrip("/") + canonical
+    image = config.PUBLIC_URL.rstrip("/") + "/static/brand/icon-512.png"
     return f"""<!doctype html>
 <html lang="en">
 <head>
@@ -281,16 +282,21 @@ def layout(title, description, body, canonical, robots=INDEX, extra_head=""):
   <meta property="og:url" content="{escape(url)}">
   <meta name="theme-color" content="#FBF7EF" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#12110D" media="(prefers-color-scheme: dark)">
-  <link rel="icon" href="/static/favicon.svg" sizes="any" type="image/svg+xml">
+  <meta property="og:site_name" content="Jobpult">
+  <meta property="og:image" content="{escape(image)}">
+  <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">
+  <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+  <link rel="manifest" href="/static/manifest.webmanifest">
   <link rel="stylesheet" href="/static/fonts/fonts.css">
   <link rel="stylesheet" href="/static/style.css">{extra_head}
 </head>
 <body class="public-page">
   <a class="skip-link" href="#page">Skip to content</a>
   <header class="top">
-    <a class="brand" href="/jobs" aria-label="JobDesk: find jobs">
-      <svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><rect width="34" height="34" rx="10" fill="#2340D8"/><circle cx="17" cy="17" r="8" fill="#FFE28A"/></svg>
-      <span>jobdesk</span>
+    <a class="brand" href="/jobs" aria-label="Jobpult: find jobs">
+      <img src="/static/brand/jobpult-mark.svg" width="36" height="36" alt="">
+      <span>jobpult</span>
     </a>
     <nav class="public-nav" aria-label="Main">
       <a href="/jobs">Find jobs</a><a href="/jobs/summer">Summer jobs</a><a href="/jobs/no-finnish">Finnish not required</a>
@@ -302,7 +308,7 @@ def layout(title, description, body, canonical, robots=INDEX, extra_head=""):
 {body}
   </main>
   <footer class="public-footer muted small">
-    <p>JobDesk lists open jobs, internships, summer jobs and thesis positions in Finland from public job feeds
+    <p>Jobpult lists open jobs, internships, summer jobs and thesis positions in Finland from public job feeds
       (Valtiolle, Kuntarekry and others) and from employers. Every ad links to the original; apply there.</p>
     <p><a href="/jobs">All jobs</a> · <a href="/employers.html">Post a job</a> · <a href="/privacy">Privacy</a> · <a href="/#/jobs">Sign in to save jobs and track applications</a></p>
   </footer>
@@ -328,7 +334,7 @@ def landing(path, query=""):
     """(status, html, robots) for /jobs and its landing paths; status 404 when the path is unknown."""
     f = filters_for_path(path)
     if f is None:
-        return 404, layout("Page not found · JobDesk", "", '<h1>Page not found</h1><p><a href="/jobs">See all open jobs</a></p>',
+        return 404, layout("Page not found · Jobpult", "", '<h1>Page not found</h1><p><a href="/jobs">See all open jobs</a></p>',
                            "/jobs", NOINDEX), NOINDEX
     asked = search.parse_filters(query)
     f["q"], f["page"], f["sort"] = asked["q"], asked["page"], asked["sort"]
@@ -448,7 +454,7 @@ def job_page(job_id):
     """(status, html, robots) for /job/<id>-<slug>."""
     job = db.get_job(job_id)
     if not job or not is_public(job, include_closed=True):
-        return 404, layout("Job not found · JobDesk", "", '<h1>This job isn\'t listed</h1><p><a href="/jobs">See all open jobs</a></p>',
+        return 404, layout("Job not found · Jobpult", "", '<h1>This job isn\'t listed</h1><p><a href="/jobs">See all open jobs</a></p>',
                            "/jobs", NOINDEX), NOINDEX
     closed = job.get("listing_status") == "expired"
     places = core_places.load()
@@ -490,7 +496,7 @@ def job_page(job_id):
     robots = NOINDEX if closed else indexable()
     head = "" if closed else f'\n  <script type="application/ld+json">{_json_ld(job)}</script>'
     description = " · ".join(x for x in [job.get("company") or "", _place(job), ", ".join(_tags(job)[:3])] if x)
-    return 200, layout(f"{job['title']} · {job.get('company') or 'JobDesk'}", description, body, job_path(job),
+    return 200, layout(f"{job['title']} · {job.get('company') or 'Jobpult'}", description, body, job_path(job),
                        robots, head), robots
 
 
@@ -506,7 +512,7 @@ def privacy_page():
     from core import llm
     ai_live = llm.settings_from_env().live
     email_on = mailer.backend() == "smtp"
-    controller = escape(config.PRIVACY_CONTROLLER) if config.PRIVACY_CONTROLLER else _missing("[who runs JobDesk: name, Y-tunnus]")
+    controller = escape(config.PRIVACY_CONTROLLER) if config.PRIVACY_CONTROLLER else _missing("[who runs Jobpult: name, Y-tunnus]")
     contact = (f'<a href="mailto:{escape(config.PRIVACY_CONTACT)}">{escape(config.PRIVACY_CONTACT)}</a>'
                if config.PRIVACY_CONTACT else _missing("[email address for privacy questions]"))
     hosting = escape(config.HOSTING) if config.HOSTING else _missing("[hosting provider and region]")
@@ -536,8 +542,9 @@ def privacy_page():
                         "Anthropic's Claude API (directly or through OpenRouter)"))
     leaves_html = (table(("When", "What", "To whom"), leaves) if leaves
                    else "<p>Nothing: no email or AI service is used on this server at the moment.</p>")
-    body = f"""<p class="eyebrow">Privacy</p><h1>How JobDesk handles your data</h1>
-<p class="muted lede">This notice describes what this JobDesk server actually does, for visitors, members and employers.</p>
+    body = f"""<p class="eyebrow">Privacy</p><h1>How Jobpult handles your data</h1>
+<p class="muted">Jobpult (formerly JobDesk)</p>
+<p class="muted lede">This notice describes what this Jobpult server actually does, for visitors, members and employers.</p>
 <h2>Who is responsible</h2>
 <p>{controller}. Questions about your data: {contact}.</p>
 <h2>Visitors to the job pages</h2>
@@ -573,7 +580,7 @@ Recruiters' names and phone numbers in them are never shown on the public pages.
 <li><strong>Complain</strong> to the Data Protection Ombudsman (<a href="https://tietosuoja.fi/en">tietosuoja.fi</a>).</li>
 </ul>"""
     robots = indexable() if privacy_complete() else "noindex, nofollow"
-    return 200, layout("Privacy · JobDesk", "How JobDesk handles the data of visitors, members and employers.",
+    return 200, layout("Privacy · Jobpult", "How Jobpult handles the data of visitors, members and employers.",
                        body, "/privacy", robots), robots
 
 

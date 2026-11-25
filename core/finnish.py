@@ -1,7 +1,7 @@
 """How much Finnish does a job ad ask for? Two classifiers and the code that checks the second.
 
 baseline_v1(text)
-    The yes/no rule JobDesk used until now, copied unchanged from match.py's "fluent Finnish"
+    The yes/no rule Jobpult used until now, copied unchanged from match.py's "fluent Finnish"
     blocker. It answers "required" or "not_required". It is kept only as the comparison baseline
     for the evaluation and as the fallback when the LLM is off. Known flaw: "hyvä suomen kielen
     taito" also matches "good Finnish skills are an advantage", which is really "preferred".

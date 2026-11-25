@@ -1,5 +1,8 @@
 # Changes explained
 
+> The app was called **JobDesk** until November 2026 and is now **Jobpult**. The sections below are a record of past
+> work and keep the old name where they describe what happened at the time.
+
 One section per phase of the "student jobs + LLM" work. Each section says what changed, why, how
 the code works step by step, and what an interviewer might ask.
 

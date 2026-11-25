@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""JobDesk: jobs and internships in Finland for students, graduates and early-career people, in every field.
+"""Jobpult: jobs and internships in Finland for students, graduates and early-career people, in every field.
 
     python3 server.py            # opens http://localhost:8765
     python3 server.py --no-browser
@@ -46,7 +46,7 @@ from core import places as core_places  # noqa: E402
 from core import totp  # noqa: E402
 
 STATIC = APP / "static"
-# The system account (user 1, "JobDesk") that owns the shared listings and news. It has no email address,
+# The system account (user 1, "Jobpult") that owns the shared listings and news. It has no email address,
 # so nobody can sign in as it; administrators are ordinary accounts with is_admin set (scripts/create_admin.py).
 SHARED_DATA_OWNER = db.SYSTEM_USER
 
@@ -258,7 +258,7 @@ SENT = "If that address can receive email, a sign-in link is on its way. It work
 def api_auth_link(h, m):
     """Email a magic link. Existing account: a sign-in link. New address with a name: a link that creates
     the account when it is opened (so nobody can create an account with someone else's address).
-    The answer is the same whether or not the address has an account, so the form can't reveal who uses JobDesk."""
+    The answer is the same whether or not the address has an account, so the form can't reveal who uses Jobpult."""
     body = h.json()
     if not isinstance(body, dict):
         return h.error(400, "Enter your email address.")
@@ -281,7 +281,7 @@ def api_auth_link(h, m):
     token = secrets.token_urlsafe(32)
     db.create_login_link(token, email, name if new_account else "", invite if new_account else "")
     try:
-        mailer.send(email, "Your JobDesk sign-in link" if not new_account else "Create your JobDesk account",
+        mailer.send(email, "Your Jobpult sign-in link" if not new_account else "Create your Jobpult account",
                     mailer.sign_in_text(f"{config.PUBLIC_URL}/#/auth?token={token}", new_account))
     except mailer.MailError as error:
         print("Email error:", error)
@@ -407,7 +407,7 @@ def api_account_export(h, m):
     }
     return (json.dumps(data, ensure_ascii=False, indent=2).encode("utf-8"),
             "application/json; charset=utf-8",
-            {"Content-Disposition": 'attachment; filename="jobdesk-account-data.json"'})
+            {"Content-Disposition": 'attachment; filename="jobpult-account-data.json"'})
 
 
 @route("GET", "/api/account/invitations")
@@ -442,7 +442,7 @@ def api_cv_example_pdf(h, m):
         pdf = cv_pdf.compile_pdf(cv_pdf.render_tex(cv_latex.example_cv()))
     except FileNotFoundError:
         return h.error(
-            503, "Formatted PDF building is not available on this server. Install the JobDesk LaTeX packages and try again.",
+            503, "Formatted PDF building is not available on this server. Install the Jobpult LaTeX packages and try again.",
         )
     except cv_pdf.PdfBuildError as error:
         return h.error(422, str(error))
@@ -460,13 +460,13 @@ def api_build_user_cv(h, m):
     cv = db.get_cv(cv_id, user_id)
     if not cv:
         return h.error(404, "CV not found.")
-    # A member's own CV: the default JobDesk layout (cv_pdf), from the cache unless the CV changed.
+    # A member's own CV: the default Jobpult layout (cv_pdf), from the cache unless the CV changed.
     # ?download=1 saves it; otherwise the browser shows it (the preview).
     try:
         pdf = cv_pdf.build(cv, user_id)
     except FileNotFoundError:
         return h.error(
-            503, "Formatted PDF building is not available on this server. Install the JobDesk LaTeX packages and try again.",
+            503, "Formatted PDF building is not available on this server. Install the Jobpult LaTeX packages and try again.",
         )
     except ValueError as error:
         return h.error(400, str(error))
@@ -795,7 +795,7 @@ def send_search_alerts():
             sections.append("\n".join(lines))
         if sections:
             greeting = f"Hello {user['name']}," if user.get("name") else "Hello,"
-            text = (f"{greeting}\n\nNew jobs for your saved searches on JobDesk:\n\n" + "\n\n".join(sections)
+            text = (f"{greeting}\n\nNew jobs for your saved searches on Jobpult:\n\n" + "\n\n".join(sections)
                     + "\n\nYou get this email because \"Email me new jobs\" is on for these searches. Turn it off, or"
                       f" delete a search, under Discover → Saved searches: {base}/#/jobs\n")
             try:
@@ -1546,7 +1546,7 @@ def api_document_letter(h, m):
         return (letter_text(doc["letter"]).encode("utf-8"), "text/plain; charset=utf-8",
                 {"Content-Disposition": f'attachment; filename="{name[:-4]}.txt"'})
     try:
-        pdf = cv_pdf.build_letter(doc["letter"])          # the same JobDesk layout as members' CVs
+        pdf = cv_pdf.build_letter(doc["letter"])          # the same Jobpult layout as members' CVs
     except FileNotFoundError:
         return h.error(503, "PDF building isn't available on this server. Download the text version instead.")
     except (ValueError, cv_pdf.PdfBuildError) as error:
@@ -1673,7 +1673,7 @@ def api_update_application(h, m):
 def api_calendar(h, m):
     applications = [safe_application(item) for item in visible_applications(h.user)]
     return (ics.build(applications), "text/calendar; charset=utf-8",
-            {"Content-Disposition": 'attachment; filename="jobdesk.ics"'})
+            {"Content-Disposition": 'attachment; filename="jobpult.ics"'})
 
 
 # ---------------------------------------------------------------- what to study
@@ -2088,7 +2088,7 @@ def page_robots(h, m):
 # ---------------------------------------------------------------- HTTP plumbing
 
 class Handler(BaseHTTPRequestHandler):
-    server_version = "JobDesk"
+    server_version = "Jobpult"
 
     def log_message(self, fmt, *args):     # quiet: only errors
         if args and str(args[1]).startswith(("4", "5")):
@@ -2166,7 +2166,8 @@ class Handler(BaseHTTPRequestHandler):
             return self.send(404, b"Not found", "text/plain")
         types = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8",
                  ".css": "text/css; charset=utf-8", ".svg": "image/svg+xml; charset=utf-8",
-                 ".txt": "text/plain; charset=utf-8", ".woff2": "font/woff2"}
+                 ".txt": "text/plain; charset=utf-8", ".woff2": "font/woff2", ".png": "image/png",
+                 ".ico": "image/x-icon", ".webmanifest": "application/manifest+json"}
         # The employer form is public and should be found; the app itself (index.html) is not indexed
         extra = {"X-Robots-Tag": public.indexable()} if rel == "employers.html" else {}
         stat = file.stat()
@@ -2280,7 +2281,7 @@ def main():
     tasks.start_worker()
     server = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
     url = f"http://localhost:{config.PORT}"
-    print(f"JobDesk running at {url}. Press Ctrl+C to stop.")
+    print(f"Jobpult running at {url}. Press Ctrl+C to stop.")
     if "--no-browser" not in sys.argv:
         threading.Timer(0.5, webbrowser.open, [url]).start()
     try:

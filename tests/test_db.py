@@ -130,7 +130,7 @@ class DatabaseTests(unittest.TestCase):
 
     def test_a_new_database_has_a_system_account_nobody_can_sign_in_as(self):
         system = db.get_user(db.SYSTEM_USER)
-        self.assertEqual((system["name"], system["email"], system["is_admin"]), ("JobDesk", None, 0))
+        self.assertEqual((system["name"], system["email"], system["is_admin"]), ("Jobpult", None, 0))
 
 
 if __name__ == "__main__":

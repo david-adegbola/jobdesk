@@ -49,6 +49,7 @@ register({
     // ---- left: progress
     const progress = h("section", { class: "profile-progress", "aria-labelledby": "progress-title" },
       h("h2", { id: "progress-title", class: "visually-hidden" }, "Your progress"),
+      h("p", { class: "profile-mood" }, "Pult is pleased. Quiet weeks are fine too."),
       h("div", { class: "profile-blocks" },
         h("a", { class: "dash-block butter", href: "#/myjobs" }, h("span", { class: "dash-number" }, String(checked)),
           h("span", null, checked === 1 ? "job checked against your CV" : "jobs checked against your CV")),
@@ -134,7 +135,7 @@ register({
         `${fieldNames.join(", ") || "No fields yet"} · Finnish: ${levelName}`, null, fieldsForm)),
       aiRow,
       settingRow("Download my data", "Your CVs, applications and preferences (and any news stories you saved earlier), as JSON.",
-        h("a", { class: "btn secondary small", href: "/api/account/export", download: "jobdesk-account-data.json" }, "Download")));
+        h("a", { class: "btn secondary small", href: "/api/account/export", download: "jobpult-account-data.json" }, "Download")));
 
     if (state.user.is_admin) {
       const invitationList = h("div", { class: "invite-list" });
