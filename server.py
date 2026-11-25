@@ -39,6 +39,7 @@ import search   # noqa: E402
 import skills   # noqa: E402
 import language  # noqa: E402
 import mailer   # noqa: E402
+import messages  # noqa: E402
 import tasks    # noqa: E402
 from core import fields as core_fields  # noqa: E402
 from core import batch, documents, draft, finnish, fit, jobmeta, jobpage, llm, rank  # noqa: E402
@@ -96,6 +97,12 @@ def client_ip(h):
     if direct in ("127.0.0.1", "::1") and forwarded:
         return forwarded.split(",")[-1].strip()
     return direct
+
+
+def coded(message):
+    """A message the page shows (not an error): the English text plus its code, for the page to translate."""
+    key, values = messages.identify(message)
+    return {"message": message, "code": key, "vars": values}
 
 
 def _account_user(user):
@@ -274,21 +281,26 @@ def api_auth_link(h, m):
     if not _allowed("ip:" + client_ip(h), LINK_LIMIT_PER_IP) or not _allowed("email:" + email, LINK_LIMIT_PER_EMAIL):
         return h.error(429, "Too many sign-in emails requested. Try again in an hour.")
     user = db.get_user_by_email(email)
+    sent = {"ok": True, "message": SENT, "code": "auth.sent"}
     if user and not user["is_active"]:
-        return {"ok": True, "message": SENT}
+        return sent
     new_account = user is None
     if new_account and (not name or (not config.OPEN_SIGNUP and not invite)):
         return {"ok": True, "message": SENT + " New here? Choose “Create an account” and add your name"
-                + ("." if config.OPEN_SIGNUP else " and invitation code.")}
+                + ("." if config.OPEN_SIGNUP else " and invitation code."),
+                "code": "auth.sent_new" if config.OPEN_SIGNUP else "auth.sent_invite"}
     token = secrets.token_urlsafe(32)
     db.create_login_link(token, email, name if new_account else "", invite if new_account else "")
+    # The email is in the member's saved language, or the language of the page they asked from
+    requested = body.get("language") if isinstance(body.get("language"), str) else None
+    lang = messages.language_of(user, requested)
     try:
-        mailer.send(email, "Your Jobpult sign-in link" if not new_account else "Create your Jobpult account",
-                    mailer.sign_in_text(f"{config.PUBLIC_URL}/#/auth?token={token}", new_account))
+        mailer.send(email, messages.text(lang, "signin.subject_new" if new_account else "signin.subject"),
+                    mailer.sign_in_text(f"{config.PUBLIC_URL}/#/auth?token={token}", new_account, lang))
     except mailer.MailError as error:
         print("Email error:", error)
         return h.error(503, "The sign-in email couldn't be sent right now. Try again in a few minutes.")
-    return {"ok": True, "message": SENT}
+    return sent
 
 
 @route("POST", "/api/auth/verify")
@@ -766,6 +778,15 @@ def _alert_link(job):
     return job.get("url") or f"{config.PUBLIC_URL.rstrip('/')}/#/jobs"
 
 
+def _email_date(iso, lang):
+    """A deadline in an email: "2026-12-05" -> "5 Dec 2026" / "5.12.2026"."""
+    try:
+        day = date.fromisoformat(str(iso)[:10])
+    except ValueError:
+        return str(iso)
+    return f"{day.day}.{day.month}.{day.year}" if lang == "fi" else f"{day.day} {day.strftime('%b')} {day.year}"
+
+
 def send_search_alerts():
     """One email per member whose saved searches (with alerts on) found jobs added since their last alert.
     Returns how many emails were sent."""
@@ -774,6 +795,8 @@ def send_search_alerts():
     sent = 0
     for user_id, searches in db.alert_searches().items():
         user = db.get_user(user_id)
+        lang = messages.language_of(user)            # the member's saved interface language
+        say = lambda key, **values: messages.text(lang, key, **values)      # noqa: E731
         sections, total, done = [], 0, []
         for saved in searches:
             f = search.parse_filters(saved["query"])
@@ -784,24 +807,23 @@ def send_search_alerts():
                 continue
             total += len(fresh)
             fresh.sort(key=lambda job: -job["id"])
-            lines = [f"{saved['name']}: {len(fresh)} new"]
+            lines = [say("alert.search", name=saved["name"], count=len(fresh))]
             for job in fresh[:ALERT_JOBS_PER_SEARCH]:
                 where = places.name(job.get("municipality_code") or "") or job.get("location") or ""
                 bits = [job.get("company") or "", where,
-                        f"closes {job['deadline']}" if job.get("deadline") else ""]
+                        say("alert.closes", date=_email_date(job["deadline"], lang)) if job.get("deadline") else ""]
                 lines.append(f"- {job['title']}" + (f" ({', '.join(b for b in bits if b)})" if any(bits) else ""))
                 lines.append(f"  {_alert_link(job)}")
             if len(fresh) > ALERT_JOBS_PER_SEARCH:
-                lines.append(f"  … and {len(fresh) - ALERT_JOBS_PER_SEARCH} more")
-            lines.append(f"  All of them: {base}/#/jobs?{saved['query']}")
+                lines.append("  " + say("alert.more", count=len(fresh) - ALERT_JOBS_PER_SEARCH))
+            lines.append("  " + say("alert.all", url=f"{base}/#/jobs?{saved['query']}"))
             sections.append("\n".join(lines))
         if sections:
-            greeting = f"Hello {user['name']}," if user.get("name") else "Hello,"
-            text = (f"{greeting}\n\nNew jobs for your saved searches on Jobpult:\n\n" + "\n\n".join(sections)
-                    + "\n\nYou get this email because \"Email me new jobs\" is on for these searches. Turn it off, or"
-                      f" delete a search, under Discover → Saved searches: {base}/#/jobs\n")
+            greeting = say("alert.greeting", name=user["name"]) if user.get("name") else say("alert.greeting_plain")
+            text = (f"{greeting}\n\n{say('alert.intro')}\n\n" + "\n\n".join(sections)
+                    + "\n\n" + say("alert.footer", url=f"{base}/#/jobs") + "\n")
             try:
-                mailer.send(user["email"], f"{total} new {'job' if total == 1 else 'jobs'} for your saved searches", text)
+                mailer.send(user["email"], say("alert.subject_one") if total == 1 else say("alert.subject_other", count=total), text)
             except Exception as error:      # try again after the next check; the others still get theirs
                 print(f"Alert email to member {user_id} failed: {error}")
                 continue
@@ -1074,15 +1096,15 @@ def api_shortlist(h, m):
         links = batch.split_urls(texts["urls_text"])
         parsed = batch.fetch_urls(links[:SHORTLIST_MAX_URLS], scraper.fetch_ad_text)
         if len(links) > SHORTLIST_MAX_URLS:
-            parsed["errors"].append({"item": "links", "message": f"Only the first {SHORTLIST_MAX_URLS} links were read."})
+            parsed["errors"].append({"item": "links", **coded(f"Only the first {SHORTLIST_MAX_URLS} links were read.")})
     else:
         parsed = batch.parse_pasted(texts["ads_text"])
     ads, errors = parsed["ads"], parsed["errors"]
     if len(ads) > SHORTLIST_MAX_ADS:
-        errors.append({"item": "input", "message": f"Only the first {SHORTLIST_MAX_ADS} ads were checked."})
+        errors.append({"item": "input", **coded(f"Only the first {SHORTLIST_MAX_ADS} ads were checked.")})
         ads = ads[:SHORTLIST_MAX_ADS]
     if not ads:
-        return {"rows": [], "errors": errors or [{"item": "input", "message": "Paste at least one ad."}],
+        return {"rows": [], "errors": errors or [{"item": "input", **coded("Paste at least one ad.")}],
                 "method": ""}
     settings = llm_settings()
     if settings.live and not _take_ai_quota(h.user["id"], len(ads)):
@@ -1280,11 +1302,11 @@ def api_evaluate_job(h, m):
     if not cv:
         if cv_id is not None:
             return h.error(404, "CV not found.")
-        return {"needs_cv": True, "message": "Add a CV under My CVs, and this job can be compared with it."}
+        return {"needs_cv": True, **coded("Add a CV under My CVs, and this job can be compared with it.")}
     plan = _fit_plan(h.user, job, cv)
     if len(plan["ad_text"]) < 40:
-        return {"needs_text": True, "message": "This job has too little text to compare with your CV. "
-                                               "Use “read full ad”, or add the description."}
+        return {"needs_text": True, **coded("This job has too little text to compare with your CV. "
+                                            "Use “read full ad”, or add the description.")}
     stored = db.cached_fit(h.user["id"], job["id"], plan["key"])
     if stored:
         return {"evaluation": _fit_view(h.user, job, stored)}
@@ -1688,7 +1710,7 @@ def api_update_application(h, m):
 @route("GET", "/api/calendar.ics")
 def api_calendar(h, m):
     applications = [safe_application(item) for item in visible_applications(h.user)]
-    return (ics.build(applications), "text/calendar; charset=utf-8",
+    return (ics.build(applications, messages.language_of(h.user)), "text/calendar; charset=utf-8",
             {"Content-Disposition": 'attachment; filename="jobpult.ics"'})
 
 
@@ -1994,7 +2016,7 @@ def api_employer_options(h, m):
 def api_employer_submit(h, m):
     body = h.json()
     if isinstance(body, dict) and body.get("website"):      # a field people don't see; bots fill it in
-        return {"ok": True, "message": "Thank you. We'll review the ad and email you when it is published."}
+        return {"ok": True, **coded("Thank you. We'll review the ad and email you when it is published.")}
     try:
         employer, contact_name, contact_email, ad = validate_submission(body)
     except ValueError as error:
@@ -2003,7 +2025,7 @@ def api_employer_submit(h, m):
             not _allowed("submit-email:" + contact_email, SUBMIT_LIMIT_PER_EMAIL):
         return h.error(429, "Too many ads sent in the last hour. Try again later.")
     db.add_submission(employer, contact_name, contact_email, ad)
-    return {"ok": True, "message": "Thank you. We'll review the ad and email you when it is published."}
+    return {"ok": True, **coded("Thank you. We'll review the ad and email you when it is published.")}
 
 
 def _admin_only(h):
@@ -2118,7 +2140,9 @@ class Handler(BaseHTTPRequestHandler):
             return {}
 
     def error(self, code, message):
-        return (code, {"error": message})
+        """An error the page shows: the English text plus a stable code (messages.py) the page translates."""
+        key, values = messages.identify(message)
+        return (code, {"error": message, "code": key, "vars": values})
 
     def send(self, code, body, ctype="application/json; charset=utf-8", extra=None):
         data = body if isinstance(body, bytes) else json.dumps(body, ensure_ascii=False).encode("utf-8")

@@ -52,8 +52,8 @@ def send(to, subject, text):
         raise MailError(f"The sign-in email could not be sent ({type(error).__name__}).") from error
 
 
-def sign_in_text(url, new_account):
-    action = "create your Jobpult account" if new_account else "sign in to Jobpult"
-    return (f"Hi,\n\nOpen this link to {action}:\n\n{url}\n\n"
-            "The link works once and expires in 15 minutes. If you didn't ask for it, you can ignore this email: "
-            "nothing happens until the link is opened.\n\nJobpult")
+def sign_in_text(url, new_account, lang="en"):
+    """The sign-in email's text in English or Finnish (messages.TEXT)."""
+    import messages
+    action = messages.text(lang, "signin.action_new" if new_account else "signin.action")
+    return messages.text(lang, "signin.body", action=action, url=url)

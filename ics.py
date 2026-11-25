@@ -2,6 +2,8 @@
 
 from datetime import date, datetime, timedelta
 
+import messages
+
 
 def _esc(text):
     return (text or "").replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,").replace("\n", "\\n")
@@ -34,8 +36,10 @@ def _event(uid, day, summary, description="", url=""):
     return lines
 
 
-def build(applications):
-    """Deadlines of open applications and interview dates, from today on."""
+def build(applications, lang="en"):
+    """Deadlines of open applications and interview dates, from today on, in the member's language
+    (the job titles, notes and names stay as written)."""
+    say = lambda key, **values: messages.text(lang, key, **values)      # noqa: E731
     today = date.today().isoformat()
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Jobpult//EN",
              "CALSCALE:GREGORIAN", "X-WR-CALNAME:Jobpult"]
@@ -47,11 +51,12 @@ def build(applications):
             x for x in (a.get("contact_name", ""), a.get("contact_phone", "")) if x
         )
         if a["deadline"] and a["deadline"] >= today:
-            lines += _event(f"deadline-{a['job_id']}", a["deadline"], f"Deadline: {name}",
-                            f"Status: {a['status']}. CV: {a['cv_role'] or '-'}", a["url"])
+            lines += _event(f"deadline-{a['job_id']}", a["deadline"], say("ics.deadline", name=name),
+                            say("ics.status", status=say(f"status.{a['status']}"), cv=a["cv_role"] or "-"), a["url"])
         if a["status"] == "Interview" and a["next_action_date"] and a["next_action_date"] >= today:
-            lines += _event(f"interview-{a['id']}", a["next_action_date"], f"Interview: {name}",
-                            "\n".join(x for x in (a["next_action"], f"Contact: {contact}" if contact else "", a["notes"]) if x),
+            lines += _event(f"interview-{a['id']}", a["next_action_date"], say("ics.interview", name=name),
+                            "\n".join(x for x in (a["next_action"], say("ics.contact", contact=contact) if contact else "",
+                                                  a["notes"]) if x),
                             a["url"])
     lines.append("END:VCALENDAR")
     return ("\r\n".join(_fold(l) for l in lines) + "\r\n").encode("utf-8")
