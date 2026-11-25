@@ -434,6 +434,16 @@ def _migration_6_admin_totp(conn):
         conn.execute("ALTER TABLE users ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0")
 
 
+def _migration_7_display_preferences(conn):
+    """The interface language ("en", "fi") and theme ("system", "light", "dark") a member chose, so they follow
+    them to other devices. NULL until chosen: the browser's own setting is used until then."""
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+    if "language" not in columns:
+        conn.execute("ALTER TABLE users ADD COLUMN language TEXT")
+    if "theme" not in columns:
+        conn.execute("ALTER TABLE users ADD COLUMN theme TEXT")
+
+
 MIGRATIONS = [
     (1, "career fields stored per job", _migration_1_job_fields),
     (2, "job details read from the ad", _migration_2_job_details),
@@ -441,7 +451,30 @@ MIGRATIONS = [
     (4, "full-text job search", _migration_4_job_search),
     (5, "saved searches and alerts", _migration_5_saved_searches),
     (6, "authenticator codes for administrators", _migration_6_admin_totp),
+    (7, "interface language and theme per member", _migration_7_display_preferences),
 ]
+
+LANGUAGES = ("en", "fi")
+THEMES = ("system", "light", "dark")
+
+
+def set_display_preferences(user_id, language=None, theme=None):
+    """Save the member's interface language and/or theme (None leaves that one as it is)."""
+    if language is not None and language not in LANGUAGES:
+        raise ValueError("Choose English or Finnish.")
+    if theme is not None and theme not in THEMES:
+        raise ValueError("Choose System, Light or Dark.")
+    with connect() as conn:
+        if language is not None:
+            conn.execute("UPDATE users SET language=? WHERE id=?", (language, user_id))
+        if theme is not None:
+            conn.execute("UPDATE users SET theme=? WHERE id=?", (theme, user_id))
+
+
+def display_preferences(user_id):
+    with connect() as conn:
+        row = conn.execute("SELECT language, theme FROM users WHERE id=?", (user_id,)).fetchone()
+    return {"language": row["language"], "theme": row["theme"]} if row else {"language": None, "theme": None}
 
 
 def search_text(query):

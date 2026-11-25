@@ -99,7 +99,9 @@ def client_ip(h):
 
 
 def _account_user(user):
-    return {key: user[key] for key in ("id", "name", "email", "is_admin")}
+    """What the pages know about the signed-in member, including the interface language and theme they chose
+    (None until chosen: the browser's own choice is used until then)."""
+    return {**{key: user[key] for key in ("id", "name", "email", "is_admin")}, **db.display_preferences(user["id"])}
 
 
 def _set_login_cookie(h, user_id):
@@ -556,7 +558,7 @@ def api_state(h, m):
         "latest_check": db.latest_check(SHARED_DATA_OWNER), "scrape": SCRAPE.copy(),
         "classify": CLASSIFY.copy() if user["is_admin"] else None,
         "user": {"id": user["id"], "name": user["name"], "email": user["email"],
-                 "is_admin": bool(user["is_admin"])},
+                 "is_admin": bool(user["is_admin"]), **db.display_preferences(user["id"])},
         "preferences": preferences,
     }
 
@@ -999,6 +1001,20 @@ def api_update_account_ai(h, m):
     preferences = {**user_preferences(h.user), "llm_opt_in": body["llm_opt_in"]}
     db.update_user_preferences(h.user["id"], preferences)
     return {"llm_opt_in": preferences["llm_opt_in"]}
+
+
+@route("POST", "/api/account/display")
+def api_update_account_display(h, m):
+    """Interface language and theme. Either may be sent alone; they apply right away and follow the member
+    to other devices. Emails and calendar files use the saved language."""
+    body = h.json()
+    if not isinstance(body, dict) or not ({"language", "theme"} & body.keys()):
+        return h.error(400, "Send what to change.")
+    try:
+        db.set_display_preferences(h.user["id"], language=body.get("language"), theme=body.get("theme"))
+    except ValueError as error:
+        return h.error(400, str(error))
+    return db.display_preferences(h.user["id"])
 
 
 # ---------------------------------------------------------------- shortlist: many ads at once
