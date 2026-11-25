@@ -30,6 +30,11 @@ import config
 import db
 import mailer
 import scraper
+
+# The tiny <head> script that applies the stored theme and language before the first paint. It lives in
+# static/index.html; the public pages use the same text, so the three copies can't drift apart.
+FIRST_PAINT_SCRIPT = re.search(r"<script>/\* first-paint prefs \*/.*?</script>",
+                               (config.APP / "static" / "index.html").read_text(encoding="utf-8")).group(0)
 import search
 from core import jobmeta
 from core import places as core_places
@@ -282,6 +287,7 @@ def layout(title, description, body, canonical, robots=INDEX, extra_head=""):
   <meta property="og:url" content="{escape(url)}">
   <meta name="theme-color" content="#FBF7EF" media="(prefers-color-scheme: light)">
   <meta name="theme-color" content="#12110D" media="(prefers-color-scheme: dark)">
+  {FIRST_PAINT_SCRIPT}
   <meta property="og:site_name" content="Jobpult">
   <meta property="og:image" content="{escape(image)}">
   <link rel="icon" href="/favicon.ico" sizes="16x16 32x32 48x48">

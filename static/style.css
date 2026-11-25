@@ -16,25 +16,31 @@
   --lilac-300: #CBB8F0; --lilac-100: #EFE8FB; --lilac-950: #2B2440;
   --night-950: #12110D; --night-900: #1C1A15; --night-800: #2A2720; --night-700: #3A362D;
 
-  /* semantic colour (light) */
-  --bg-canvas: var(--paper-50); --bg-surface: var(--white); --bg-sunken: var(--paper-100); --bg-inverse: var(--ink-900);
-  --text-primary: var(--ink-900); --text-secondary: var(--ink-700); --text-muted: var(--ink-500);
-  --text-inverse: var(--paper-50); --text-on-cobalt: var(--white); --text-on-block: var(--ink-900); --text-on-deep: var(--paper-50);
-  --text-danger: var(--coral-700);
-  --border-subtle: var(--paper-200); --border-strong: var(--ink-900); --border-input: #9A9384;
-  --action-primary: var(--green-900); --action-primary-hover: #0A3A2B; --action-primary-text: var(--paper-50);
+  /* semantic colour: light-dark(light value, dark value). Which one applies follows color-scheme below:
+     the device setting by default (System), or the member's choice through data-theme="light" / "dark" on <html>,
+     set before the first paint by the inline script in each page's <head>. One definition, no copied dark block. */
+  --bg-canvas: light-dark(var(--paper-50), var(--night-950)); --bg-surface: light-dark(var(--white), var(--night-900));
+  --bg-sunken: light-dark(var(--paper-100), var(--night-800)); --bg-inverse: light-dark(var(--ink-900), var(--paper-50));
+  --text-primary: light-dark(var(--ink-900), var(--paper-50)); --text-secondary: light-dark(var(--ink-700), var(--paper-200));
+  --text-muted: light-dark(var(--ink-500), var(--paper-400));
+  --text-inverse: light-dark(var(--paper-50), var(--ink-900)); --text-on-cobalt: var(--white); --text-on-block: var(--ink-900); --text-on-deep: var(--paper-50);
+  --text-danger: light-dark(var(--coral-700), var(--coral-300));
+  --border-subtle: light-dark(var(--paper-200), var(--night-700)); --border-strong: light-dark(var(--ink-900), var(--paper-50));
+  --border-input: light-dark(#9A9384, #6F6A5E);
+  --action-primary: light-dark(var(--green-900), var(--green-500)); --action-primary-hover: light-dark(#0A3A2B, var(--green-300));
+  --action-primary-text: light-dark(var(--paper-50), var(--ink-900));
   --action-accent: var(--coral-500); --action-accent-hover: #F25A38; --action-accent-text: var(--ink-900);
   --block-cobalt: var(--cobalt-600); --block-coral: var(--coral-500); --block-butter: var(--butter-300);
-  --block-lilac: var(--lilac-300); --block-green: var(--green-900); --block-botanical: var(--green-500);
-  --status-saved-bg: var(--paper-100); --status-saved-fg: var(--ink-700);
-  --status-applied-bg: var(--cobalt-100); --status-applied-fg: var(--cobalt-600);
+  --block-lilac: var(--lilac-300); --block-green: light-dark(var(--green-900), var(--green-950)); --block-botanical: var(--green-500);
+  --status-saved-bg: light-dark(var(--paper-100), var(--night-800)); --status-saved-fg: light-dark(var(--ink-700), var(--paper-200));
+  --status-applied-bg: light-dark(var(--cobalt-100), var(--cobalt-950)); --status-applied-fg: light-dark(var(--cobalt-600), var(--cobalt-300));
   --status-interview-bg: var(--butter-300); --status-interview-fg: var(--ink-900);
-  --status-offer-bg: var(--green-100); --status-offer-fg: var(--green-900);
-  --status-rejected-bg: var(--coral-100); --status-rejected-fg: var(--coral-800);
-  --fit-strength-bg: var(--green-100); --fit-strength-fg: var(--green-900);
-  --fit-gap-bg: var(--coral-100); --fit-gap-fg: var(--coral-800);
-  --highlight-marker: var(--butter-300); --highlight-ai: var(--lilac-100);
-  --focus: var(--cobalt-600);
+  --status-offer-bg: light-dark(var(--green-100), var(--green-950)); --status-offer-fg: light-dark(var(--green-900), var(--green-300));
+  --status-rejected-bg: light-dark(var(--coral-100), var(--coral-950)); --status-rejected-fg: light-dark(var(--coral-800), var(--coral-300));
+  --fit-strength-bg: light-dark(var(--green-100), var(--green-950)); --fit-strength-fg: light-dark(var(--green-900), var(--green-300));
+  --fit-gap-bg: light-dark(var(--coral-100), var(--coral-950)); --fit-gap-fg: light-dark(var(--coral-800), var(--coral-300));
+  --highlight-marker: var(--butter-300); --highlight-ai: light-dark(var(--lilac-100), var(--lilac-950));
+  --focus: light-dark(var(--cobalt-600), var(--cobalt-300));
 
   /* spacing, radius, type, motion */
   --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px; --space-8: 64px;
@@ -43,52 +49,31 @@
   --font-display: "Bricolage Grotesque", "Instrument Sans", "Helvetica Neue", Arial, sans-serif;
   --font-serif: "Instrument Serif", Georgia, serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
-  --shadow-raised: 0 8px 24px rgba(22, 20, 15, .12);
+  --shadow-raised: 0 8px 24px light-dark(rgba(22, 20, 15, .12), rgba(0, 0, 0, .5));
   --motion: 160ms cubic-bezier(.2, 0, .2, 1);
-  color-scheme: light;
+  color-scheme: light dark;            /* System: the device decides; form controls and scrollbars follow */
 
   /* aliases for rules written for the previous design */
   --background: var(--bg-canvas); --layer-01: var(--bg-surface); --layer-02: var(--bg-sunken); --layer-hover: var(--bg-sunken);
   --text-helper: var(--text-muted); --text-on-color: var(--action-primary-text);
-  --link: var(--action-primary); --link-hover: var(--text-primary);
+  --link: var(--action-primary); --link-hover: light-dark(var(--ink-900), var(--green-300));
   --field: var(--bg-surface); --field-hover: var(--bg-surface);
   --interactive: var(--action-primary); --interactive-hover: var(--action-primary-hover); --interactive-active: var(--action-primary-hover);
-  --focus-inset: var(--bg-canvas); --selected: var(--butter-100);
-  --status-saved: var(--ink-500); --status-applied: var(--block-cobalt); --status-interview: #C99A00;
+  --focus-inset: var(--bg-canvas); --selected: light-dark(var(--butter-100), var(--night-800));
+  --status-saved: light-dark(var(--ink-500), var(--paper-400)); --status-applied: var(--block-cobalt);
+  --status-interview: light-dark(#C99A00, var(--butter-300));
   --status-offer: var(--block-botanical); --status-rejected: var(--block-coral);
-  --error: var(--text-danger); --error-bg: var(--coral-100);
-  --success-bg: var(--green-100); --success-fg: var(--green-900);
-  --warning-bg: var(--butter-100); --warning-fg: var(--ink-900); --warning-border: var(--butter-300);
-  --info-bg: var(--cobalt-100);
+  --error: var(--text-danger); --error-bg: light-dark(var(--coral-100), var(--coral-950));
+  --success-bg: light-dark(var(--green-100), var(--green-950)); --success-fg: light-dark(var(--green-900), var(--green-300));
+  --warning-bg: light-dark(var(--butter-100), #3A3216); --warning-fg: light-dark(var(--ink-900), var(--butter-100));
+  --warning-border: var(--butter-300);
+  --info-bg: light-dark(var(--cobalt-100), var(--cobalt-950));
   --gray-50: var(--text-muted); --gray-80: var(--bg-inverse); --green-50: var(--block-botanical); --blue-60: var(--block-cobalt);
   --focus-ring: 0 0 0 2px var(--focus-inset), 0 0 0 4px var(--focus);
 }
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --bg-canvas: var(--night-950); --bg-surface: var(--night-900); --bg-sunken: var(--night-800); --bg-inverse: var(--paper-50);
-    --text-primary: var(--paper-50); --text-secondary: var(--paper-200); --text-muted: var(--paper-400);
-    --text-inverse: var(--ink-900); --text-danger: var(--coral-300);
-    --border-subtle: var(--night-700); --border-strong: var(--paper-50); --border-input: #6F6A5E;
-    --action-primary: var(--green-500); --action-primary-hover: var(--green-300); --action-primary-text: var(--ink-900);
-    --block-green: var(--green-950);
-    --status-saved-bg: var(--night-800); --status-saved-fg: var(--paper-200);
-    --status-applied-bg: var(--cobalt-950); --status-applied-fg: var(--cobalt-300);
-    --status-offer-bg: var(--green-950); --status-offer-fg: var(--green-300);
-    --status-rejected-bg: var(--coral-950); --status-rejected-fg: var(--coral-300);
-    --fit-strength-bg: var(--green-950); --fit-strength-fg: var(--green-300);
-    --fit-gap-bg: var(--coral-950); --fit-gap-fg: var(--coral-300);
-    --highlight-ai: var(--lilac-950);
-    --focus: var(--cobalt-300);
-    --link-hover: var(--green-300);
-    --selected: var(--night-800);
-    --error-bg: var(--coral-950); --success-bg: var(--green-950); --success-fg: var(--green-300);
-    --warning-bg: #3A3216; --warning-fg: var(--butter-100); --info-bg: var(--cobalt-950);
-    --status-saved: var(--paper-400); --status-interview: var(--butter-300);
-    --shadow-raised: 0 8px 24px rgba(0, 0, 0, .5);
-    color-scheme: dark;
-  }
-}
+/* The member's explicit choice (Account → Preferences, or the theme button on public pages) */
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
 
 /* ------------------------------------------------------------------ base */
 * { box-sizing: border-box; }
@@ -843,10 +828,12 @@ input.switch:checked::after { transform: translateX(22px); }
 .saved-search { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; }
 .saved-search a { font-weight: 600; }
 @media (max-width: 600px) { .discover-search { grid-template-columns: 1fr; } }
-@media (prefers-color-scheme: dark) {
-  .chip.toggle-key[aria-pressed="false"] { background: var(--green-950); color: var(--green-300); border-color: var(--green-300); }
-  .chip.toggle-key[aria-pressed="true"] { background: var(--green-300); color: var(--night-950); border-color: var(--green-300); }
-}
+.chip.toggle-key[aria-pressed="false"] {
+  background: light-dark(var(--green-100), var(--green-950)); color: light-dark(var(--green-900), var(--green-300));
+  border-color: light-dark(var(--green-900), var(--green-300)); }
+.chip.toggle-key[aria-pressed="true"] {
+  background: light-dark(var(--green-900), var(--green-300)); color: light-dark(var(--paper-50), var(--night-950));
+  border-color: light-dark(var(--green-900), var(--green-300)); }
 
 /* ===== public pages (public.py): /jobs, landing pages, /job/<id> ===== */
 .public-nav { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: center; }

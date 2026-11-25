@@ -50,12 +50,7 @@ export function h(tag, attrs, ...children) {
   return el;
 }
 
-export function store(key, value) {
-  try {
-    if (value === undefined) return localStorage.getItem("jobdesk:" + key);
-    localStorage.setItem("jobdesk:" + key, value);
-  } catch (error) { return null; }
-}
+export { store } from "./storage.js";
 
 export function message(text, isError) {
   return h("p", { class: "msg" + (isError ? " err" : ""), role: isError ? "alert" : "status" }, text);
