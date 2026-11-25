@@ -102,7 +102,7 @@ class JobApiTests(unittest.TestCase):
         return {"Cookie": headers["Set-Cookie"].split(";", 1)[0]}
 
     def member_cookie(self):
-        return self.sign_in_by_link("member@example.test", "Forest Student")
+        return self.sign_in_by_link("member@example.test", "Member Example")
 
     def test_members_save_any_job_privately_but_share_only_their_fields(self):
         member = self.member_cookie()
@@ -529,7 +529,7 @@ class JobApiTests(unittest.TestCase):
 
     def member_cv(self, headers):
         status, created = self.request("POST", "/api/cvs", {"title": "My CV", "language": "en", "content": {
-            "full_name": "Forest Student", "email": "student@example.test",
+            "full_name": "Member Example", "email": "student@example.test",
             "experience": "May 2025--Aug 2025 — Field Assistant — Example Forest Research\nMeasured 40 sample plots.",
             "skills": "GIS: QGIS"}}, headers=headers)
         self.assertEqual(status, 200)
@@ -578,7 +578,7 @@ class JobApiTests(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertEqual((result["method"], result["unsupported"]), ("llm", 0))
         self.assertEqual(len(sent), 1)
-        self.assertNotIn("Forest Student", sent[0])
+        self.assertNotIn("Member Example", sent[0])
         self.assertNotIn("student@example.test", sent[0])
 
     def test_drafting_only_uses_the_members_own_cv_and_valid_input(self):
@@ -711,7 +711,7 @@ class JobApiTests(unittest.TestCase):
 
     FIT_AD = ("We are looking for a data analyst trainee. Experience with Python and SQL is required. "
               "Knowledge of Power BI is an advantage. English is the working language.")
-    FIT_CV = {"full_name": "Forest Student", "email": "member@example.test", "skills": "Python, SQL, Excel",
+    FIT_CV = {"full_name": "Member Example", "email": "member@example.test", "skills": "Python, SQL, Excel",
               "experience": "2025: Research assistant — University; analysed survey data with Python"}
 
     def fit_setup(self, cv=True):
@@ -822,7 +822,7 @@ class JobApiTests(unittest.TestCase):
             self.assertEqual(result["evaluation"]["method"], "llm")
             self.assertEqual(len(sent), 1)
             self.assertNotIn("member@example.test", sent[0])
-            self.assertNotIn("Forest Student", sent[0])
+            self.assertNotIn("Member Example", sent[0])
             self.assertEqual(sum(server.SHORTLIST_USAGE.values()), 1)
 
     def test_tasks_interrupted_by_a_restart_run_again(self):
@@ -868,7 +868,7 @@ class JobApiTests(unittest.TestCase):
         en = docs["en"]
         self.assertEqual(en["letter"]["greeting"], "Hi Miisa,")
         self.assertEqual(en["email"]["to"], "jobs@example.fi")
-        self.assertEqual(en["letter_file"], "Forest-Student-Cover-Letter-Data-analyst-trainee-EN.pdf")
+        self.assertEqual(en["letter_file"], "Member-Example-Cover-Letter-Data-analyst-trainee-EN.pdf")
         self.assertIsNotNone(en["tailored_cv"])
         self.assertIsNone(docs["fi"]["tailored_cv"])          # the CV is English: one tailored CV, in English
         status, cvs = self.request("GET", "/api/cvs", headers=cookie)
@@ -883,7 +883,7 @@ class JobApiTests(unittest.TestCase):
         self.assertEqual((status, saved["edited"], saved["letter"]["paragraphs"]), (200, True, ["My own first paragraph."]))
         status, text = self.request("GET", f"/api/documents/{en['id']}/letter.txt", headers=cookie)
         self.assertIn("My own first paragraph.", text.decode())
-        self.assertTrue(text.decode().startswith("Forest Student\nData analyst trainee"))
+        self.assertTrue(text.decode().startswith("Member Example\nData analyst trainee"))
         status, error = self.request("POST", f"/api/prepare/{job_id}", {**body, "recipient": {}}, headers=cookie)
         self.assertEqual(status, 409)
         status, queued = self.request("POST", f"/api/prepare/{job_id}", {**body, "recipient": {}, "replace_edited": True},

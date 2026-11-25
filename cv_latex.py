@@ -24,79 +24,69 @@ LATEX_ESCAPES = {
 
 def example_cv():
     return {
-        "title": "My Forestry CV",
+        "title": "My CV",
         "language": "en",
         "content": {
             "full_name": "Alex Example",
             "email": "alex@example.test",
             "phone": "+358 00 000 0000",
             "location": "Helsinki, Finland",
-            "target_role": "Forestry Research Assistant",
+            "target_role": "Junior Data Analyst",
             "summary": (
-                "I am a forestry student interested in forest measurement, field research and "
-                "practical work outdoors. This sample profile shows how a short introduction "
-                "can connect relevant studies with the kind of role being sought.\n\n"
-                "I enjoy careful, hands-on work and working as part of a team. I am ready to "
-                "learn new tools, follow safety instructions and contribute wherever my "
-                "experience is useful."
+                "I am a business information technology student who likes turning everyday data "
+                "into clear decisions. This sample profile shows how a short introduction can "
+                "connect relevant studies and work with the kind of role being sought.\n\n"
+                "I work carefully, ask questions early and enjoy explaining results to people "
+                "who don't work with numbers. I am ready to learn new tools and contribute "
+                "wherever my experience is useful."
             ),
             "education": (
-                "2024--present: MSc, Forest Sciences, Example University\n"
-                "2021--2024: BSc, Natural Resources, Example University\n"
-                "2018--2021: Upper secondary education, Example College"
+                "2023--present: Bachelor of Business Administration, Business Information Technology, "
+                "Example University of Applied Sciences\n"
+                "2019--2022: Upper secondary education, Example College"
             ),
             "skills": (
-                "Field work: Forest measurement, plot surveys and sample collection\n"
-                "GIS: QGIS, map reading and basic spatial data handling\n"
-                "Data: Careful recording, spreadsheet use and quality checks\n"
-                "Safety: Following site instructions and using protective equipment\n"
-                "Communication: Clear field notes and teamwork"
+                "Data: Excel (pivot tables, lookups), SQL basics, Power BI\n"
+                "Programming: Python basics (pandas), version control with Git\n"
+                "Customer service: Face-to-face and phone service, handling feedback\n"
+                "Teamwork: Shared deadlines, clear handovers and meeting notes\n"
+                "Communication: Short reports and charts for non-specialists"
             ),
-            "certifications": "Example safety training (replace with your own qualifications)",
+            "certifications": "Example first aid course (replace with your own qualifications)",
             "languages": "English (fluent); Finnish (intermediate)",
             "experience": (
-                "May 2025--Aug 2025 — Forest Research Assistant — Example Forestry Ltd\n"
-                "Measured sample plots and recorded tree species, diameter and condition.\n"
-                "Checked field equipment before and after each survey day.\n"
-                "Entered observations and reviewed records for missing information.\n"
-                "Worked with a small field team and followed site safety procedures.\n"
-                "Tags: forest-measurement,field-research,gis\n\n"
-                "Jun 2024--Aug 2024 — Summer Worker — Example Forest Services\n"
-                "Helped prepare field sites and organize maps, equipment and supplies.\n"
-                "Recorded work progress and reported issues to the supervisor.\n"
-                "Completed outdoor tasks in changing weather conditions.\n\n"
-                "May 2023--Aug 2023 — Forestry Intern — Example Woodland Cooperative\n"
-                "Assisted with stand assessments across privately managed forest properties.\n"
-                "Identified common tree species and noted signs of damage or disease.\n"
-                "Helped mark treatment areas and prepared clear notes for the forester.\n"
-                "Compared field observations with management plans and map records.\n"
-                "Communicated respectfully with landowners during scheduled site visits.\n\n"
-                "Jun 2022--Aug 2022 — Field Survey Volunteer — Example Nature Group\n"
-                "Joined supervised surveys to record habitat features and forest structure.\n"
-                "Used a shared checklist to keep observations consistent between sites.\n"
-                "Photographed selected features and linked images to field note references.\n"
-                "Checked collected forms for missing values before leaving each location.\n"
-                "Summarized survey days and equipment needs for the volunteer coordinator."
+                "May 2025--Aug 2025 — Data Analysis Intern — Example Logistics Oy\n"
+                "Cleaned and combined delivery data from three spreadsheets into one report.\n"
+                "Built a weekly Power BI dashboard of late deliveries for the team lead.\n"
+                "Checked figures against the source system and documented each step.\n"
+                "Presented the findings to the team in a short monthly meeting.\n"
+                "Tags: excel,power-bi,reporting\n\n"
+                "Jun 2024--Aug 2024 — Customer Service Assistant — Example Retail Oy\n"
+                "Served customers at the checkout and information desk in English and Finnish.\n"
+                "Handled returns and recorded customer feedback for the store manager.\n"
+                "Kept shelves and stock counts up to date during busy summer weeks.\n\n"
+                "Sep 2023--May 2024 — Event Volunteer — Example Student Union\n"
+                "Helped plan and run welcome events for new international students.\n"
+                "Kept the sign-up list and budget spreadsheet up to date.\n"
+                "Answered questions from students by email and at the info stand.\n\n"
+                "Jun 2022--Aug 2022 — Summer Worker — Example City Parks Department\n"
+                "Maintained public parks and playgrounds as part of a small team.\n"
+                "Followed safety instructions and used protective equipment.\n"
+                "Reported damage and repair needs to the supervisor each day."
             ),
             "projects": (
-                "2024: Forest inventory project — Example University\n"
-                "Collected sample data, checked measurements and summarized results for a course report.\n"
-                "Compared plot-level results and described likely sources of measurement variation.\n"
-                "Presented the findings with a map and concise recommendations for follow-up.\n\n"
-                "2023: Habitat mapping project — Example University\n"
-                "Prepared a simple GIS map from field observations and public spatial data.\n"
-                "Reviewed coordinate accuracy and used a consistent legend for habitat classes.\n"
-                "Documented the workflow so classmates could reproduce the final map.\n\n"
-                "2022: Forest growth data exercise — Example University\n"
-                "Organized repeated tree measurements into a consistent spreadsheet.\n"
-                "Calculated simple changes in diameter and checked values against field notes.\n"
-                "Created clear charts and explained limitations in the small sample.\n\n"
-                "2021: Forest ecology field report — Example College\n"
-                "Recorded plant communities and site conditions during supervised field visits.\n"
-                "Compared observations across locations and connected findings to course material.\n"
-                "Prepared a short report with a site sketch, species list and practical conclusions."
+                "2025: Sales dashboard project — Example University of Applied Sciences\n"
+                "Built a dashboard of monthly sales by region from a public sample dataset.\n"
+                "Wrote SQL queries to prepare the data and checked totals against the source.\n"
+                "Presented the dashboard with three concrete recommendations.\n\n"
+                "2024: Customer survey analysis — Example University of Applied Sciences\n"
+                "Cleaned 300 survey answers and grouped open comments into themes.\n"
+                "Summarised the results in charts and a two-page report for the course client.\n\n"
+                "2023: Budget tracker in Python — personal project\n"
+                "Wrote a small script that reads bank-statement exports and groups spending.\n"
+                "Documented how to run it so classmates could reuse it."
             ),
-            "hobbies": "Hiking, nature photography and volunteering.",
+            "hobbies": "Running, board games and volunteering.",
             "links": "Portfolio: https://example.com",
         },
     }

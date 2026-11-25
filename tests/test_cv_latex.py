@@ -11,7 +11,10 @@ class CvLatexTests(unittest.TestCase):
         self.assertTrue(cv["content"]["email"].endswith(".test"))
         self.assertEqual(cv["content"]["phone"], "+358 00 000 0000")
         self.assertGreater(len(cv["content"]["experience"].splitlines()), 5)
-        self.assertIn("2024: Forest inventory project", cv["content"]["projects"])
+        self.assertIn("2025: Sales dashboard project", cv["content"]["projects"])
+        text = " ".join(cv["content"].values()).lower()
+        for word in ("forest", "metsä", "tree"):              # the sample fits any field
+            self.assertNotIn(word, text)
 
     def test_latex_special_characters_are_escaped(self):
         self.assertEqual(cv_latex.escape_latex(r"A&B_#1 100% \input{x}"),

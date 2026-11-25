@@ -6,7 +6,7 @@ ask for but no CV mentions are the ones to study next. This is transparent keywo
 AI judgement: each skill shows how many ads mention it, and the patterns are listed below.
 
 A CV draft for a role type starts from the member's closest CV. Skills still to learn go on a
-"Want to learn" row (the same convention as the original role CVs), never as skills already held.
+"Want to learn" row, never as skills already held.
 """
 
 import re
@@ -18,10 +18,11 @@ from core import fields as core_fields
 # Skills and role types come from the field profiles (fields/*.json, loaded by scraper.PROFILES).
 # Each skill: id, English and Finnish label, group, a regex matched in Finnish and English ad text,
 # and a study hint. Role types are matched against job titles, first match wins.
-# SKILLS and ROLE_TYPES are the forestry ones, kept for callers that don't pass profiles.
-SKILLS = scraper.FORESTRY["skills"]
-ROLE_TYPES = scraper.FORESTRY["role_types"]
-OTHER = {"id": "other", "en": "Other forestry roles", "fi": "Muut metsäalan tehtävät"}
+# Without a member's fields, every field's profile is used (SKILLS and ROLE_TYPES).
+ALL_PROFILES = list(scraper.PROFILES.values())
+SKILLS = core_fields.merged_skills(ALL_PROFILES)
+ROLE_TYPES = core_fields.role_types(ALL_PROFILES)
+OTHER = {"id": "other", "en": "Other roles", "fi": "Muut tehtävät"}
 INTERNSHIP = re.compile(r"harjoittel|kesätyö|kesäty|intern|trainee|summer job|summer employee|kesä 20", re.I)
 
 MIN_JOBS = 2          # a skill must appear in at least this many of a role type's ads to be suggested
@@ -54,9 +55,9 @@ def _title_stems(text):
 
 def analyse(jobs, cvs, profiles=None):
     """Role types with the skills their ads ask for, split into have / study next.
-    profiles: the member's field profiles (default: forestry). Their skills are merged (first
+    profiles: the member's field profiles (default: every field's). Their skills are merged (first
     profile wins on a shared id) and their role types tried in order."""
-    profiles = profiles or [scraper.FORESTRY]
+    profiles = profiles or ALL_PROFILES
     skills = core_fields.merged_skills(profiles)
     role_types = core_fields.role_types(profiles)
     have_any = set()

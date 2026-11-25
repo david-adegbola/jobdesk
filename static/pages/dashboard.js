@@ -63,7 +63,7 @@ function blocks(data) {
         bars.map(([cls, n, label]) => h("span", { class: `dash-bar ${cls}` },
           h("span", { class: "dash-bar-fill", style: `height: ${Math.max(6, Math.round(72 * n / top))}px` }),
           h("span", null, `${n} ${label}`))))),
-    h("a", { class: "dash-block forest", href: "#/prepare" },
+    h("a", { class: "dash-block green", href: "#/prepare" },
       h("span", { class: "dash-label" }, "Make a tailored CV"),
       h("span", null, "CV, cover letter and email for one job, checked against your CV."),
       h("span", { class: "dash-go" }, "Prepare →")),

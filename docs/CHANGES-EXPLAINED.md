@@ -529,7 +529,7 @@ sentences the model produced, how many the verifier caught, how many it missed, 
 
 ### Why JobDesk and finnish-check stay two apps
 
-`finnish-check` is the small Flask app for the Metropolia application: about 600 lines that can be explained line by
+`finnish-check` is a small standalone Flask app: about 600 lines that can be explained line by
 line. JobDesk is the full multi-user app (accounts, CVs, tracker, drafting) that a pilot needs. Both use the same
 logic in `core/`. To stop the two copies drifting apart:
 - the fixes made in `finnish-check` (OpenRouter support, evaluations that stop at the first failed API call) are now in
