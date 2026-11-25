@@ -1,5 +1,6 @@
 #!/bin/sh
-# Copies data/jobdesk.db from this Mac and provisions its existing owner account. Use after setup.
+# Copies data/jobdesk.db from this Mac to the server. Use after setup. Create the administrator afterwards
+# with scripts/create_admin.py on the server (see install.sh's last lines).
 # It refuses to overwrite data already on the server unless you add --replace.
 #
 #   deploy/upload-data.sh ubuntu@<server-ip> [--replace]
@@ -19,7 +20,5 @@ ssh -t "$HOST" '
   sudo systemctl stop jobdesk
   sudo install -o jobdesk -g jobdesk -m 600 /tmp/jobdesk-upload.db /srv/jobdesk/data/jobdesk.db
   sudo rm -f /tmp/jobdesk-upload.db /srv/jobdesk/data/jobdesk.db-wal /srv/jobdesk/data/jobdesk.db-shm
-  sudo -u jobdesk env JOBDESK_DATA=/srv/jobdesk/data JOBDESK_CV_REPO=/srv/jobdesk/cv \
-    /usr/bin/python3 /srv/jobdesk/app/server.py --provision-admin
   sudo systemctl start jobdesk'
-echo "Data uploaded and the administrator account is ready. Sign in, then create invitations in Account."
+echo "Data uploaded. If the database has no administrator yet, create one with scripts/create_admin.py on the server."

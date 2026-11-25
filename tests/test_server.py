@@ -11,8 +11,14 @@ from http.server import ThreadingHTTPServer
 
 import db
 import auth
-import facts
 import server
+
+
+def signed_in_admin_fixture(email="admin@example.test"):
+    """Tests sign in as user 1 with the administrator flag, so the shared listings they create are the ones
+    members see. (A real server keeps user 1 as the system account and creates administrators separately.)"""
+    with db.connect() as conn:
+        conn.execute("UPDATE users SET name='Admin Example', email=?, is_admin=1 WHERE id=1", (email,))
 
 
 class JobApiTests(unittest.TestCase):
@@ -27,7 +33,7 @@ class JobApiTests(unittest.TestCase):
         self.addCleanup(self.data_dir_patch.stop)
         self.addCleanup(self.db_file_patch.stop)
         db.init()
-        db.provision_admin("admin@example.test")
+        signed_in_admin_fixture()
         for patcher in (patch.dict("os.environ", {"JOBDESK_EMAIL_BACKEND": "memory"}),
                         patch.dict(server.LINK_REQUESTS, clear=True)):
             patcher.start()
@@ -36,9 +42,6 @@ class JobApiTests(unittest.TestCase):
         token, _ = auth.new_session(1)
         self.cookie = f"jobdesk_session={token}"
 
-        self.context_patch = patch.object(server, "context", return_value=({}, None, []))
-        self.context_patch.start()
-        self.addCleanup(self.context_patch.stop)
         self.httpd = ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         self.httpd.daemon_threads = True
         self.thread = threading.Thread(target=self.httpd.serve_forever, daemon=True)
@@ -115,20 +118,17 @@ class JobApiTests(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn("Only forestry", error["error"])
 
-    def test_admin_personal_jobs_are_hidden_from_members(self):
+    def test_private_jobs_are_hidden_from_other_members(self):
         status, created = self.request("POST", "/api/jobs", {
             "title": "Varastotyöntekijä", "company": "Example employer",
         })
         self.assertEqual(status, 200)
-        db.upsert_scraped({"source": "Jobly", "external_id": "1", "url": "", "title": "Asentaja",
-                           "company": "", "location": "", "posted": "", "category": "Industrial"}, None)
         db.upsert_scraped({"source": "Jobly", "external_id": "2", "url": "", "title": "Metsuri",
                            "company": "", "location": "", "posted": "", "category": "Forestry"}, None)
 
         status, admin_view = self.request("GET", "/api/jobs")
         self.assertEqual(status, 200)
-        personal = {job["title"]: job["category"] for job in admin_view["jobs"] if job["personal"]}
-        self.assertEqual(personal, {"Asentaja": "Industrial"})
+        self.assertNotIn("personal", admin_view["jobs"][0])
         self.assertTrue(next(j for j in admin_view["jobs"] if j["title"] == "Varastotyöntekijä")["private"])
 
         member = self.member_cookie()
@@ -148,40 +148,28 @@ class JobApiTests(unittest.TestCase):
         db.upsert_scraped({"source": "Jobly", "external_id": "2", "url": "", "title": "Metsäasiantuntija",
                            "company": "", "location": "", "posted": "", "category": "Forestry",
                            "description": "Puukauppa metsänomistajien kanssa"}, None)
-        status, admin = self.request("GET", "/api/skills")
-        self.assertEqual([r["id"] for r in admin["role_types"]], ["forest_specialist", "personal-industrial"])
-
         member = self.member_cookie()
         status, view = self.request("GET", "/api/skills", headers=member)
-        self.assertEqual([r["id"] for r in view["role_types"]], ["forest_specialist"])
-        status, _ = self.request("GET", "/api/skills/draft/personal-industrial", headers=member)
+        self.assertIn("forest_specialist", [r["id"] for r in view["role_types"]])
+        self.assertFalse(any(r["id"].startswith("personal-") for r in view["role_types"]))
+        status, _ = self.request("GET", "/api/skills/draft/no-such-role", headers=member)
         self.assertEqual(status, 404)
         status, draft = self.request("GET", "/api/skills/draft/forest_specialist", headers=member)
         self.assertEqual(status, 200)
         self.assertEqual(draft["cv"]["content"]["target_role"], "Forest specialist")
 
-    def test_imported_cv_pairs_link_languages_and_drafts_use_the_chosen_one(self):
-        en = db.import_cv_for_admin("roles/forestry-master/cv-en.tex", "Forestry Trainee", "en",
-                                    {"target_role": "Forestry Trainee", "skills": "GIS: QGIS"})
-        fi = db.import_cv_for_admin("roles/forestry-master/cv-fi.tex", "Metsäalan harjoittelija", "fi",
-                                    {"target_role": "Metsäalan harjoittelija", "skills": "Paikkatieto: QGIS"})
-        other = db.import_cv_for_admin("roles/warehouse-master/cv-en.tex", "Warehouse Worker", "en",
-                                       {"target_role": "Warehouse Worker"})
+    def test_skill_drafts_start_from_the_closest_cv_in_the_chosen_language(self):
+        db.save_cv(1, "GIS Trainee", "en", {"target_role": "GIS Trainee", "skills": "GIS: QGIS"})
         cvs = {cv["title"]: cv for cv in db.list_cvs(1)}
-        en_id, fi_id = cvs["Forestry Trainee"]["id"], cvs["Metsäalan harjoittelija"]["id"]
-        self.assertEqual(cvs["Forestry Trainee"]["versions"], {"en": en_id, "fi": fi_id})
-        self.assertEqual(cvs["Warehouse Worker"]["versions"], {"en": cvs["Warehouse Worker"]["id"]})
-        self.assertTrue(en and fi and other)
+        self.assertEqual(cvs["GIS Trainee"]["versions"], {"en": cvs["GIS Trainee"]["id"]})
 
         db.upsert_scraped({"source": "Jobly", "external_id": "1", "url": "", "title": "Paikkatietoasiantuntija",
                            "company": "", "location": "", "posted": "", "category": "Forestry",
                            "description": "QGIS ja kaukokartoitus. Remote sensing."}, None)
         status, english = self.request("GET", "/api/skills/draft/gis_data/en")
         status, finnish = self.request("GET", "/api/skills/draft/gis_data/fi")
-        self.assertEqual(english["cv"]["based_on"], "Forestry Trainee")
+        self.assertEqual(english["cv"]["based_on"], "GIS Trainee")
         self.assertTrue(english["cv"]["content"]["skills"].startswith("GIS: QGIS"))
-        self.assertTrue(finnish["cv"]["content"]["skills"].startswith("Paikkatieto: QGIS"))
-        self.assertEqual(finnish["cv"]["based_on"], "Metsäalan harjoittelija")
         self.assertEqual(finnish["cv"]["language"], "fi")
         self.assertEqual(finnish["cv"]["role_id"], "gis_data")
 
@@ -310,91 +298,19 @@ class JobApiTests(unittest.TestCase):
         self.assertEqual(status, 404)
         self.assertEqual(db.get_cv(created["id"], second_user)["content"]["full_name"], "Second User")
 
-    def test_imported_cv_view_uses_original_pdf_and_stays_owner_private(self):
-        cv_repo = Path(self.temp_dir.name) / "cv-repo"
-        role_dir = cv_repo / "roles" / "forest-role"
-        role_dir.mkdir(parents=True)
-        (role_dir / "cv-en.tex").write_text(r"\cvrole{Forest analyst}", encoding="utf-8")
-        (role_dir / "cv-en.pdf").write_bytes(b"%PDF original formatted CV")
-        db.import_cv_for_admin(
-            "roles/forest-role/cv-en.tex", "Forest analyst (English)", "en",
-            {"full_name": "Admin"},
-        )
-        patcher = patch.object(server.config, "CV_REPO", cv_repo)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-        status, original_pdf, headers = self.request(
-            "GET", "/api/cvs/1/original.pdf", include_headers=True,
-        )
-        self.assertEqual(status, 200)
-        self.assertEqual(original_pdf, b"%PDF original formatted CV")
-        self.assertEqual(headers["Content-Type"], "application/pdf")
-        self.assertIn("inline;", headers["Content-Disposition"])
-
-        with patch.object(server.cv_latex, "build_pdf") as build:
-            status, formatted_pdf, headers = self.request(
-                "GET", "/api/cvs/1/formatted.pdf", include_headers=True,
-            )
-        self.assertEqual(status, 200)
-        self.assertEqual(formatted_pdf, b"%PDF original formatted CV")
-        self.assertEqual(headers["Content-Type"], "application/pdf")
-        self.assertEqual(
-            headers["Content-Disposition"],
-            'inline; filename="Forest-analyst-English.pdf"',
-        )
-        build.assert_not_called()
-
-        status, latex_source, headers = self.request(
-            "GET", "/api/cvs/1/source.tex", include_headers=True,
-        )
-        self.assertEqual(status, 200)
-        self.assertEqual(latex_source, b"\\cvrole{Forest analyst}")
-        self.assertIn("attachment;", headers["Content-Disposition"])
-
-        invite = "original-cv-access-invitation"
-        db.create_invitation(1, invite, (datetime.now(timezone.utc) + timedelta(days=1)).isoformat())
+    def test_cv_pdfs_are_private_and_the_old_original_file_routes_are_gone(self):
+        cv_id = db.save_cv(1, "Example CV", "en", {"full_name": "Admin Example"})
+        for path in (f"/api/cvs/{cv_id}/original.pdf", f"/api/cvs/{cv_id}/source.tex", "/api/roles",
+                     "/api/insights", "/api/prep/1", "/api/prompt/1"):
+            self.assertEqual(self.request("GET", path)[0], 404, path)
+        for path in ("/api/build", "/api/prompt", "/api/email-prompt", "/api/prep/answer"):
+            self.assertEqual(self.request("POST", path, {})[0], 404, path)
         second_user = db.create_user("Second User", "second@example.test")
         token, _ = auth.new_session(second_user)
-        status, error = self.request(
-            "GET", "/api/cvs/1/original.pdf",
-            headers={"Cookie": f"jobdesk_session={token}"},
-        )
-        self.assertEqual(status, 404)
-        self.assertIn("not available", error["error"])
-        status, error = self.request(
-            "GET", "/api/cvs/1/formatted.pdf",
-            headers={"Cookie": f"jobdesk_session={token}"},
-        )
+        status, error = self.request("GET", f"/api/cvs/{cv_id}/formatted.pdf",
+                                     headers={"Cookie": f"jobdesk_session={token}"})
         self.assertEqual(status, 404)
         self.assertEqual(error["error"], "CV not found.")
-
-    def test_imported_cv_view_compiles_original_tex_when_pdf_is_missing(self):
-        cv_repo = Path(self.temp_dir.name) / "cv-repo"
-        role_dir = cv_repo / "roles" / "forest-role"
-        role_dir.mkdir(parents=True)
-        (role_dir / "cv-en.tex").write_text(r"\cvrole{Forest analyst}", encoding="utf-8")
-        db.import_cv_for_admin(
-            "roles/forest-role/cv-en.tex", "Forest analyst (English)", "en",
-            {"full_name": "Admin"},
-        )
-        patcher = patch.object(server.config, "CV_REPO", cv_repo)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-        with patch.object(server.cv_latex, "build_original_pdf", return_value=b"%PDF compiled original") as build:
-            with patch.object(server.cv_latex, "build_pdf") as generated:
-                status, pdf = self.request("GET", "/api/cvs/1/formatted.pdf")
-                original_status, original_pdf = self.request("GET", "/api/cvs/1/original.pdf")
-        self.assertEqual(status, 200)
-        self.assertEqual(pdf, b"%PDF compiled original")
-        self.assertEqual(original_status, 200)
-        self.assertEqual(original_pdf, b"%PDF compiled original")
-        build.assert_has_calls([
-            unittest.mock.call((role_dir / "cv-en.tex").resolve()),
-            unittest.mock.call((role_dir / "cv-en.tex").resolve()),
-        ])
-        generated.assert_not_called()
 
     def test_formatted_cv_pdf_is_generated_from_private_saved_cv(self):
         cv_id = db.save_cv(1, "Forestry CV", "en", {"full_name": "Admin"})
@@ -490,32 +406,6 @@ class JobApiTests(unittest.TestCase):
 
     # ------------------------------------------------------------ Phase 1 fixes
 
-    def test_prep_and_email_prompt_look_up_the_cv_by_slug_not_title(self):
-        roles = [{"slug": "trainee-master", "title": "Trainee CV", "keywords": {"harjoi": "harjoittelija"},
-                  "language": "fi-first", "langs": [], "footers": {}, "learn": set()}]
-        db.upsert_scraped({"source": "Jobly", "external_id": "t1", "url": "", "title": "Harjoittelija",
-                           "company": "", "location": "", "posted": "", "category": "Warehouse"}, None)
-        job_id = db.list_jobs()[0]["id"]
-        with patch.object(server, "context", return_value=({}, None, roles)):
-            status, page = self.request("GET", f"/api/prep/{job_id}")
-            self.assertEqual(status, 200)
-            # With the title, prep.type_for missed and fell back to the Warehouse category
-            self.assertEqual(page["type"], "trainee")
-            status, analysis = self.request("POST", f"/api/email-prompt/{job_id}", {"analyse_only": True})
-            self.assertEqual(status, 200)
-            self.assertEqual(analysis["suggested_cv"], "trainee-master")
-
-    def test_owner_routes_reject_bodies_that_are_not_objects(self):
-        cases = [
-            ("/api/email-prompt", []), ("/api/email-prompt/1", "text"), ("/api/email-prompt", {"job": "x"}),
-            ("/api/prompt", []), ("/api/prompt", {"answers": ["yes"]}),
-            ("/api/prep/answer", []), ("/api/prep/answer", {"type": ["trainee"], "id": "about"}),
-        ]
-        for path, body in cases:
-            status, error = self.request("POST", path, body)
-            self.assertEqual(status, 400, (path, body))
-            self.assertIn("error", error, (path, body))
-
     def test_invalid_utf8_body_is_treated_as_empty_not_a_crash(self):
         connection = http.client.HTTPConnection("127.0.0.1", self.httpd.server_port, timeout=5)
         # \x80 is not valid UTF-8: json.loads raises UnicodeDecodeError, which isn't a JSONDecodeError
@@ -524,18 +414,6 @@ class JobApiTests(unittest.TestCase):
         response.read()
         connection.close()
         self.assertEqual(response.status, 400)
-
-    def test_missing_facts_or_owner_profile_answer_503_instead_of_stopping(self):
-        with patch.object(server, "context", side_effect=facts.FactsUnavailable("The CV facts file is missing.")):
-            status, error = self.request("POST", "/api/prompt", {"job": {"title": "Metsuri"}, "analyse_only": True})
-        self.assertEqual(status, 503)
-        self.assertIn("facts", error["error"])
-
-        missing = Path(self.temp_dir.name) / "no-profile.json"
-        with patch.object(server.owner.config, "OWNER_PROFILE_FILE", missing):
-            status, error = self.request("POST", "/api/prompt", {"job": {"title": "Metsuri"}, "answers": {}})
-        self.assertEqual(status, 503)
-        self.assertIn("owner", error["error"])
 
     # ------------------------------------------------------------ Phase 3: fields and Finnish level
 
@@ -565,15 +443,15 @@ class JobApiTests(unittest.TestCase):
         self.assertEqual(state["llm"]["mode"], "mock")
         self.assertIsNone(state["classify"])
 
-    def test_personal_jobs_stay_private_even_when_they_match_a_members_field(self):
+    def test_shared_jobs_have_no_administrator_only_types(self):
         db.upsert_scraped({"source": "Jobly", "external_id": "p1", "url": "", "title": "IT-tukihenkilö",
                            "company": "", "location": "", "posted": "", "category": "IT-Data centre"}, None)
         member = self.member_cookie()
         self.choose_fields(member, ["it"])
         status, view = self.request("GET", "/api/jobs", headers=member)
-        self.assertEqual(view["jobs"], [])
-        status, admin_view = self.request("GET", "/api/jobs")
-        self.assertTrue(admin_view["jobs"][0]["personal"])
+        self.assertEqual([job["title"] for job in view["jobs"]], ["IT-tukihenkilö"])   # shared by its field
+        status, state = self.request("GET", "/api/state")
+        self.assertNotIn("IT-Data centre", state["job_types"])
 
     def test_sharing_a_job_needs_one_of_the_members_fields(self):
         member = self.member_cookie()
@@ -1110,10 +988,16 @@ class JobApiTests(unittest.TestCase):
         status, _ = self.request("GET", "/api/jobs", headers=member)
         self.assertEqual(status, 401)
 
-    def test_the_administrator_account_cannot_be_deleted(self):
-        status, error = self.request("POST", "/api/account/delete", {"confirm_email": "admin@example.test"})
-        self.assertEqual(status, 400)
-        self.assertIn("administrator", error["error"])
+    def test_the_system_account_and_the_last_administrator_cannot_be_deleted(self):
+        with self.assertRaisesRegex(ValueError, "system account"):
+            db.delete_user(db.SYSTEM_USER)
+        admin = db.create_admin("admin-two@example.test", "Admin Two", "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP")
+        with self.assertRaisesRegex(ValueError, "only administrator"):
+            db.delete_user(admin["id"])
+        other = db.create_admin("admin-three@example.test", "Admin Three", "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXQ")
+        db.delete_user(admin["id"])                       # with another administrator it can go
+        self.assertIsNone(db.get_user(admin["id"]))
+        self.assertIsNotNone(db.get_user(other["id"]))
 
     # ------------------------------------------------------------ Pilot P4: administration commands
 
@@ -1125,20 +1009,15 @@ class JobApiTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 server.create_invitations(count, days)
 
-    def test_end_of_pilot_deletion_has_a_dry_run_and_keeps_the_administrator(self):
+    def test_end_of_pilot_deletion_has_a_dry_run_and_keeps_the_administrators(self):
         self.member_cookie()
+        admin = db.create_admin("admin-two@example.test", "Admin Two", "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP")
         self.assertEqual(server.delete_member_accounts(), 1)              # dry run: nothing deleted
         self.assertIsNotNone(db.get_user_by_email("member@example.test"))
         self.assertEqual(server.delete_member_accounts(apply=True), 1)
         self.assertIsNone(db.get_user_by_email("member@example.test"))
         self.assertIsNotNone(db.get_user(1))
-
-    def test_facts_load_raises_a_catchable_error(self):
-        with patch.object(facts, "FACTS_FILE", Path(self.temp_dir.name) / "facts.json"), \
-                patch("builtins.print"):
-            with self.assertRaises(facts.FactsUnavailable) as caught:
-                facts.load()
-        self.assertNotIn(self.temp_dir.name, str(caught.exception))     # no server path in the message
+        self.assertIsNotNone(db.get_user(admin["id"]))
 
 
 if __name__ == "__main__":

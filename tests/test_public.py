@@ -44,7 +44,7 @@ class PublicPageTests(unittest.TestCase):
                                              "private": True}, 1, field_ids=["it"])
         self.ids["community"] = db.add_manual({"source": "Community", "external_id": "c1", "title": "Jaettu ilmoitus",
                                                "location": "Helsinki"}, 1, field_ids=["it"])
-        self.ids["personal"] = db.add_manual({"source": "Personal", "external_id": "p1", "title": "Asentaja",
+        self.ids["unlisted"] = db.add_manual({"source": "Unlisted source", "external_id": "p1", "title": "Asentaja",
                                               "category": "Industrial"}, 1)
         self.ids["employer"] = db.add_manual({"source": "Employer", "external_id": "employer-1", "title": "Barista </script><b>x</b>",
                                               "company": "Esimerkki Café Oy", "location": "Turku", "deadline": LATER,
@@ -69,11 +69,11 @@ class PublicPageTests(unittest.TestCase):
             self.assertIn(title, body)
         for title in ("Kirjanpitäjä", "Lähihoitaja", "Oma tallennettu työ", "Jaettu ilmoitus", "Asentaja", "Myyntiassistentti"):
             self.assertNotIn(title, body, title)
-        for key in ("private", "community", "personal", "tmt", "off"):
+        for key in ("private", "community", "unlisted", "tmt", "off"):
             self.assertEqual(self.get(f"/job/{self.ids[key]}")[0], 404, key)
         sitemap = self.get("/sitemap.xml")[1]
         self.assertIn(f"/job/{self.ids['dev']}-junior-software-developer", sitemap)
-        for key in ("private", "community", "personal", "tmt", "closed"):
+        for key in ("private", "community", "unlisted", "tmt", "closed"):
             self.assertNotIn(f"/job/{self.ids[key]}-", sitemap, key)
 
     def test_no_contact_details_or_private_data_on_public_pages(self):

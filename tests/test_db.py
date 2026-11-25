@@ -110,21 +110,27 @@ class DatabaseTests(unittest.TestCase):
         self.assertEqual(db.list_news(1)[0]["is_saved"], 1)
         self.assertEqual(db.list_news(2)[0]["is_saved"], 0)
 
-    def test_init_migrates_legacy_owner_account(self):
+    def test_init_migrates_a_legacy_first_account_without_making_it_an_administrator(self):
         legacy_dir = Path(self.temp_dir.name) / "legacy"
         legacy_dir.mkdir()
         legacy_file = legacy_dir / "jobdesk.db"
         with sqlite3.connect(legacy_file) as conn:
             conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
-            conn.execute("INSERT INTO users (id, name) VALUES (1, 'Existing owner')")
+            conn.execute("INSERT INTO users (id, name) VALUES (1, 'Existing account')")
 
         with patch.object(db, "DATA_DIR", legacy_dir), patch.object(db, "DB_FILE", legacy_file):
             db.init()
-            owner = db.get_user(1)
+            first = db.get_user(1)
+            columns = {row["name"] for row in db.connect().__enter__().execute("PRAGMA table_info(users)")}
 
-        self.assertEqual(owner["name"], "Existing owner")
-        self.assertTrue(owner["is_admin"])
-        self.assertEqual(owner["preferences_json"], "{}")
+        self.assertEqual(first["name"], "Existing account")
+        self.assertFalse(first["is_admin"])                 # administrator rights come only from is_admin
+        self.assertEqual(first["preferences_json"], "{}")
+        self.assertTrue({"totp_secret", "totp_last_step"} <= columns)
+
+    def test_a_new_database_has_a_system_account_nobody_can_sign_in_as(self):
+        system = db.get_user(db.SYSTEM_USER)
+        self.assertEqual((system["name"], system["email"], system["is_admin"]), ("JobDesk", None, 0))
 
 
 if __name__ == "__main__":

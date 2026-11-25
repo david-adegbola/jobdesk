@@ -10,8 +10,8 @@ import scraper
 
 CORE = Path(core.text.__file__).resolve().parent
 # Everything in core/ must work in another app: standard library and core.* only
-FORBIDDEN = {"server", "db", "config", "owner", "facts", "match", "scraper", "skills", "prompt", "prep",
-             "news", "auth", "cv_latex", "cv_import", "ics", "language"}
+FORBIDDEN = {"server", "db", "config", "match", "scraper", "skills", "news", "auth", "cv_latex", "cv_pdf", "ics",
+             "language"}
 
 
 class CorePackageTests(unittest.TestCase):

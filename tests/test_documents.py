@@ -2,7 +2,6 @@ import sys
 import unittest
 from datetime import date
 from pathlib import Path
-from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -98,30 +97,7 @@ class AiModeTests(unittest.TestCase):
                                                    "Plain sentence."]), ["passionate", "em dash", "leverage"])
 
 
-class LetterLatexTests(unittest.TestCase):
-    STYLE = "% footer: Template Owner\n"
-
-    def letter(self):
-        return documents.prepare(JOB, {**CV, "full_name": "Alex O'Neil & Co"}, PROFILE, {"address": "Katu 1\n00100 Helsinki"},
-                                 "en", "basic", llm.Settings(), today=DAY)["letter"]
-
-    def test_the_letter_escapes_text_and_replaces_the_template_owner(self):
-        with patch.object(cv_latex.config, "CV_TEMPLATE_OWNER", "Template Owner"):
-            tex, style = cv_latex.render_letter_tex({**self.letter(), "paragraphs": ["50% done & $5 #1"]}, self.STYLE)
-        self.assertIn(r"\usepackage{cv-style}", tex)
-        self.assertIn(r"\letterhead{Alex O'Neil \& Co}{Data analyst trainee}{Helsinki\\+358 40 000 0000\\"
-                      r"\href{mailto:alex@example.test}{alex@example.test}}", tex)
-        self.assertIn(r"Katu 1\\00100 Helsinki\par", tex)
-        self.assertIn(r"\textbf{Application: Data analyst trainee, Example Oy Tampere}\par", tex)
-        self.assertIn(r"50\% done \& \$5 \#1", tex)
-        self.assertNotIn("Template Owner", style)
-        self.assertIn(r"\jobdeskCVFooterName", style)
-
-    def test_no_letter_pdf_without_the_template_owner_setting(self):
-        with patch.object(cv_latex.config, "CV_TEMPLATE_OWNER", ""):
-            with self.assertRaises(cv_latex.PdfBuildError):
-                cv_latex.render_letter_tex(self.letter(), self.STYLE)
-
+class DownloadNameTests(unittest.TestCase):
     def test_download_names(self):
         self.assertEqual(cv_latex.download_name("Aino Mäkelä", "Cover Letter", "Data analyst / trainee", "FI"),
                          "Aino-Makela-Cover-Letter-Data-analyst-trainee-FI.pdf")

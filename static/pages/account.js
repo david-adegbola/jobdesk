@@ -208,11 +208,11 @@ register({
       await loadSubmissions();
     }
 
-    if (!state.user.is_admin || state.user.id !== 1) {
-      const del = settingRow("Delete my account", "Removes your CVs, jobs, documents and history.", null, deleteForm, "Delete…");
-      del.classList.add("is-danger");
-      settings.append(del);
-    }
+    const del = settingRow("Delete my account", state.user.is_admin
+      ? "Removes this administrator account. The last administrator can't be deleted; create another one first."
+      : "Removes your CVs, jobs, documents and history.", null, deleteForm, "Delete…");
+    del.classList.add("is-danger");
+    settings.append(del);
     settings.append(h("div", { class: "row" },
       h("button", { class: "secondary", onclick: async () => {
         try {

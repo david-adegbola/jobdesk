@@ -10,6 +10,9 @@ from datetime import date, datetime, timedelta, timezone
 from config import DATA_DIR
 
 DB_FILE = DATA_DIR / "jobdesk.db"
+# User 1 is the system account "JobDesk": it owns the shared listings and news and has no email address, so
+# nobody can sign in as it. Administrators are separate accounts with is_admin=1 (scripts/create_admin.py).
+SYSTEM_USER = 1
 
 STATUSES = ["Saved", "Shortlisted", "Applied", "Interview", "Offer", "Rejected", "Not a fit"]
 # How far along the funnel a status is (Rejected and Not a fit keep the furthest stage reached before them)
@@ -279,8 +282,7 @@ def init():
         if "cv_id" not in cv_import_columns:
             conn.execute("ALTER TABLE cv_imports ADD COLUMN cv_id INTEGER REFERENCES cvs(id) ON DELETE CASCADE")
         conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS users_email ON users (email COLLATE NOCASE) WHERE email IS NOT NULL")
-        conn.execute("INSERT OR IGNORE INTO users (id, name, is_admin) VALUES (1, 'Administrator', 1)")
-        conn.execute("UPDATE users SET is_admin=1 WHERE id=1 AND email IS NULL")
+        conn.execute("INSERT OR IGNORE INTO users (id, name, is_admin) VALUES (1, 'JobDesk', 0)")
         conn.execute("UPDATE users SET password_hash='' WHERE password_hash!=''")    # sign-in is by magic link only
         conn.execute(
             """INSERT OR IGNORE INTO news_user_state (user_id, item_id, is_read, is_saved)
@@ -422,12 +424,23 @@ def _migration_5_saved_searches(conn):
     conn.execute("CREATE INDEX IF NOT EXISTS saved_searches_user ON saved_searches (user_id)")
 
 
+def _migration_6_admin_totp(conn):
+    """Authenticator codes for administrators: the base32 secret (empty = none set up) and the last 30-second
+    step a code was accepted for, so the same code can't be used twice."""
+    columns = {row["name"] for row in conn.execute("PRAGMA table_info(users)")}
+    if "totp_secret" not in columns:
+        conn.execute("ALTER TABLE users ADD COLUMN totp_secret TEXT NOT NULL DEFAULT ''")
+    if "totp_last_step" not in columns:
+        conn.execute("ALTER TABLE users ADD COLUMN totp_last_step INTEGER NOT NULL DEFAULT 0")
+
+
 MIGRATIONS = [
     (1, "career fields stored per job", _migration_1_job_fields),
     (2, "job details read from the ad", _migration_2_job_details),
     (3, "employer job submissions", _migration_3_job_submissions),
     (4, "full-text job search", _migration_4_job_search),
     (5, "saved searches and alerts", _migration_5_saved_searches),
+    (6, "authenticator codes for administrators", _migration_6_admin_totp),
 ]
 
 
@@ -694,21 +707,41 @@ def _hash_token(token):
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
-def provision_admin(email):
-    """Make user 1 the administrator with this email address. They sign in with a magic link."""
-    email = email.strip().lower()
+def create_admin(email, name, totp_secret):
+    """A new administrator account, separate from every member account and from the system account: no CVs,
+    no applications. They sign in with a magic link and then a code from their authenticator app
+    (totp_secret, base32). Raises ValueError when the address is invalid or already has an account."""
+    email = (email or "").strip().lower()
+    name = (name or "").strip() or "Administrator"
     if len(email) > 254 or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
         raise ValueError("Enter a valid administrator email address.")
+    if len(name) > 100:
+        raise ValueError("The name must be 100 characters or fewer.")
+    if not re.fullmatch(r"[A-Z2-7]{16,}", totp_secret or ""):
+        raise ValueError("The authenticator secret is missing or malformed.")
     with connect() as conn:
-        existing = conn.execute("SELECT id FROM users WHERE email=? COLLATE NOCASE AND id!=1", (email,)).fetchone()
-        if existing:
-            raise ValueError("That email already belongs to another account.")
-        conn.execute(
-            """UPDATE users SET name=CASE WHEN name='' THEN ? ELSE name END, email=?,
-               password_hash='', is_admin=1, is_active=1 WHERE id=1""",
-            (email.split("@")[0], email),
-        )
-        return dict(conn.execute("SELECT id, name, email, is_admin FROM users WHERE id=1").fetchone())
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute("SELECT 1 FROM users WHERE email=? COLLATE NOCASE", (email,)).fetchone():
+            raise ValueError("That email address already has an account. Use a separate address for the administrator.")
+        user_id = conn.execute(
+            """INSERT INTO users (name, email, is_admin, is_active, totp_secret, created_at)
+               VALUES (?, ?, 1, 1, ?, ?)""", (name, email, totp_secret, now())).lastrowid
+        return dict(conn.execute("SELECT id, name, email, is_admin FROM users WHERE id=?", (user_id,)).fetchone())
+
+
+def totp_secret(user_id):
+    """The administrator's authenticator secret, or "" when the account has none."""
+    with connect() as conn:
+        row = conn.execute("SELECT totp_secret FROM users WHERE id=? AND is_active=1", (user_id,)).fetchone()
+        return row["totp_secret"] if row else ""
+
+
+def use_totp_step(user_id, step):
+    """Record that a code for this 30-second step was accepted. False when this step (or a later one) was
+    already used: each code works once."""
+    with connect() as conn:
+        return conn.execute("UPDATE users SET totp_last_step=? WHERE id=? AND totp_last_step < ?",
+                            (step, user_id, step)).rowcount == 1
 
 
 def get_user(user_id):
@@ -894,11 +927,17 @@ def delete_user(user_id):
 
     Deleted: CVs, applications, jobs they collected privately, prep answers, sessions, news reading state,
     feedback, saved searches, stored CV PDFs, the account.
-    Kept: job listings the member shared with others (public ads, moved to the administrator account so they
-    don't disappear for everyone else). The administrator account (id 1) owns shared data and can't be deleted."""
-    if user_id == 1:
-        raise ValueError("The administrator account owns the shared listings and can't be deleted.")
+    Kept: job listings the member shared with others (public ads, moved to the system account so they
+    don't disappear for everyone else). The system account (id 1) owns shared data and can't be deleted."""
+    if user_id == SYSTEM_USER:
+        raise ValueError("The system account owns the shared listings and can't be deleted.")
     with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute("SELECT is_admin FROM users WHERE id=?", (user_id,)).fetchone()
+        if row and row["is_admin"] and not conn.execute(
+                "SELECT 1 FROM users WHERE is_admin=1 AND is_active=1 AND id NOT IN (?, ?)",
+                (user_id, SYSTEM_USER)).fetchone():
+            raise ValueError("This is the only administrator account. Create another administrator before deleting it.")
         for sql in ("DELETE FROM applications WHERE user_id=?",
                     "DELETE FROM prep_answers WHERE user_id=?",
                     "DELETE FROM checks WHERE user_id=?",
@@ -931,33 +970,15 @@ def update_user_preferences(user_id, preferences):
 def list_cvs(user_id):
     with connect() as conn:
         rows = conn.execute(
-            """SELECT cvs.*, cv_imports.source_path AS original_source
-               FROM cvs LEFT JOIN cv_imports
-                 ON cv_imports.user_id=cvs.user_id AND cv_imports.cv_id=cvs.id
-               WHERE cvs.user_id=? ORDER BY cvs.updated_at DESC, cvs.id DESC""",
-            (user_id,),
+            "SELECT * FROM cvs WHERE user_id=? ORDER BY updated_at DESC, id DESC", (user_id,),
         ).fetchall()
         result = []
-        folders = {}
         for row in rows:
             item = dict(row)
-            source = item.pop("original_source")
-            item["has_original"] = bool(source)
             item["content"] = json.loads(item.pop("content_json"))
-            # Imported role CVs come in language pairs from one folder (roles/<slug>/cv-fi.tex, cv-en.tex)
-            item["versions"] = folders.setdefault(source.rsplit("/", 1)[0], {}) if source else {}
-            item["versions"][item["language"]] = item["id"]
+            item["versions"] = {item["language"]: item["id"]}     # each CV is its own language version
             result.append(item)
         return result
-
-
-def get_cv_import_source(cv_id, user_id):
-    with connect() as conn:
-        row = conn.execute(
-            "SELECT source_path FROM cv_imports WHERE cv_id=? AND user_id=?",
-            (cv_id, user_id),
-        ).fetchone()
-        return row["source_path"] if row else None
 
 
 def get_cv(cv_id, user_id):
@@ -989,43 +1010,6 @@ def save_cv(user_id, title, language, content, cv_id=None):
         return cv_id
 
 
-def import_cv_for_admin(source_path, title, language, content):
-    with connect() as conn:
-        conn.execute("BEGIN IMMEDIATE")
-        admin = conn.execute("SELECT is_admin FROM users WHERE id=1").fetchone()
-        if not admin or not admin["is_admin"]:
-            raise PermissionError("Existing role CVs can only be imported to the administrator account.")
-        exists = conn.execute(
-            "SELECT cv_id, imported_at FROM cv_imports WHERE user_id=1 AND source_path=?",
-            (source_path,),
-        ).fetchone()
-        if exists:
-            if exists["cv_id"] is None:
-                imported_cv = conn.execute(
-                    """SELECT id FROM cvs
-                       WHERE user_id=1 AND title=? AND language=? AND created_at=?
-                       ORDER BY id DESC LIMIT 1""",
-                    (title, language, exists["imported_at"]),
-                ).fetchone()
-                if imported_cv:
-                    conn.execute(
-                        "UPDATE cv_imports SET cv_id=? WHERE user_id=1 AND source_path=?",
-                        (imported_cv["id"], source_path),
-                    )
-            return False
-        timestamp = now()
-        cv_id = conn.execute(
-            """INSERT INTO cvs (user_id, title, language, content_json, created_at, updated_at)
-               VALUES (1, ?, ?, ?, ?, ?)""",
-            (title, language, json.dumps(content, ensure_ascii=False), timestamp, timestamp),
-        ).lastrowid
-        conn.execute(
-            "INSERT INTO cv_imports (user_id, source_path, imported_at, cv_id) VALUES (1, ?, ?, ?)",
-            (source_path, timestamp, cv_id),
-        )
-        return True
-
-
 def delete_cv(cv_id, user_id):
     with connect() as conn:
         result = conn.execute("DELETE FROM cvs WHERE id=? AND user_id=?", (cv_id, user_id))
@@ -1037,17 +1021,6 @@ def delete_cv(cv_id, user_id):
         )
     import cv_pdf               # the CV's stored PDFs go with it
     cv_pdf.remove_cached(user_id, cv_id)
-
-
-def rename_roles(mapping, user_id=1):
-    """Move tracker entries from merged (old) roles to the role that absorbed them. Returns rows changed."""
-    changed = 0
-    with connect() as conn:
-        for old, new in mapping.items():
-            changed += conn.execute(
-                """UPDATE applications SET cv_role=?, employer_link=REPLACE(employer_link, ?, ?)
-                   WHERE user_id=? AND cv_role=?""", (new, f"/r/{old}/", f"/r/{new}/", user_id, old)).rowcount
-    return changed
 
 
 # ---------------------------------------------------------------- checks (scraper runs)
@@ -1428,51 +1401,10 @@ def update_application(app_id, fields, user_id=1):
                      list(changes.values()) + [app_id])
 
 
-EMAIL_PROMPT_START = "--- Application email prompt ---"
-EMAIL_PROMPT_END = "--- end of email prompt ---"
-
-
-def save_email_prompt(job_id, text, defaults, user_id=1):
-    """Keep the latest application email prompt in the job's tracker notes (creates a Saved entry if needed)."""
-    with connect() as conn:
-        row = conn.execute("SELECT id, notes FROM applications WHERE job_id=? AND user_id=?", (job_id, user_id)).fetchone()
-    app_id = row["id"] if row else set_status(job_id, "Saved", defaults, user_id=user_id)
-    notes = row["notes"] if row else ""
-    start, end = notes.find(EMAIL_PROMPT_START), notes.find(EMAIL_PROMPT_END)
-    if start != -1 and end > start:                      # replace the earlier one
-        notes = (notes[:start] + notes[end + len(EMAIL_PROMPT_END):]).strip()
-    block = f"{EMAIL_PROMPT_START}\n{text.strip()}\n{EMAIL_PROMPT_END}"
-    update_application(app_id, {"notes": (notes + "\n\n" + block).strip()}, user_id=user_id)
-    return app_id
-
-
 def get_application(job_id, user_id=1):
     with connect() as conn:
         row = conn.execute("SELECT * FROM applications WHERE job_id=? AND user_id=?", (job_id, user_id)).fetchone()
         return dict(row) if row else None
-
-
-# ---------------------------------------------------------------- prep answers (the administrator's edits, per job type)
-
-def prep_answers(job_type, user_id=1):
-    with connect() as conn:
-        rows = conn.execute("SELECT question_id, a_fi, a_en FROM prep_answers WHERE user_id=? AND job_type=?",
-                            (user_id, job_type)).fetchall()
-        return {r["question_id"]: {"a_fi": r["a_fi"], "a_en": r["a_en"]} for r in rows}
-
-
-def save_prep_answer(job_type, question_id, a_fi, a_en, user_id=1):
-    """Save an edited answer; empty in both languages goes back to the draft."""
-    with connect() as conn:
-        if not (a_fi.strip() or a_en.strip()):
-            conn.execute("DELETE FROM prep_answers WHERE user_id=? AND job_type=? AND question_id=?",
-                         (user_id, job_type, question_id))
-            return
-        conn.execute("""INSERT INTO prep_answers (user_id, job_type, question_id, a_fi, a_en, updated_at)
-                        VALUES (?,?,?,?,?,?)
-                        ON CONFLICT (user_id, job_type, question_id)
-                        DO UPDATE SET a_fi=excluded.a_fi, a_en=excluded.a_en, updated_at=excluded.updated_at""",
-                     (user_id, job_type, question_id, a_fi.strip(), a_en.strip(), now()))
 
 
 def list_applications(user_id=1):
@@ -1482,26 +1414,6 @@ def list_applications(user_id=1):
                    j.contact_name, j.contact_phone, j.source, j.user_id AS job_owner, j.private, """ + FIELD_IDS + """
             FROM applications a JOIN jobs j ON j.id = a.job_id
             WHERE a.user_id = ? ORDER BY a.updated_at DESC""", (user_id,)).fetchall()
-        return [dict(r) for r in rows]
-
-
-def applications_per_role(user_id=1):
-    with connect() as conn:
-        rows = conn.execute("""SELECT cv_role, COUNT(*) AS n FROM applications
-                               WHERE user_id=? AND cv_role!='' GROUP BY cv_role""",
-                            (user_id,)).fetchall()
-        return {r["cv_role"]: r["n"] for r in rows}
-
-
-def funnel(user_id=1):
-    """Per CV role: how many applications reached each stage."""
-    with connect() as conn:
-        rows = conn.execute("""SELECT COALESCE(NULLIF(cv_role,''),'(no CV chosen)') AS role,
-                                 SUM(max_stage>=1) AS saved, SUM(max_stage>=2) AS applied,
-                                 SUM(max_stage>=3) AS interview, SUM(max_stage>=4) AS offer,
-                                 SUM(status='Rejected') AS rejected
-                               FROM applications WHERE user_id=? GROUP BY role ORDER BY role""",
-                            (user_id,)).fetchall()
         return [dict(r) for r in rows]
 
 

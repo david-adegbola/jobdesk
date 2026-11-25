@@ -140,15 +140,54 @@ async function openMagicLink(main) {
   history.replaceState(null, "", location.pathname + "#/home");     // the token never stays in the address bar
   main.replaceChildren(h("p", { class: "muted", role: "status" }, "Signing you in…"));
   try {
-    currentUser = (await api("/api/auth/verify", { method: "POST", body: { token } })).user;
-    state = null;
-    document.body.classList.remove("login-state");
-    await mountNav();
-    await show();
+    const result = await api("/api/auth/verify", { method: "POST", body: { token } });
+    if (result.needs_code) return askForCode(main, result.ticket);
+    await signedIn(result.user);
   } catch (error) {
     renderLogin(main);
     main.prepend(message(error.message, true));
   }
+}
+
+async function signedIn(user) {
+  currentUser = user;
+  state = null;
+  document.body.classList.remove("login-state");
+  await mountNav();
+  await show();
+}
+
+// Administrators: after the link, the six-digit code from their authenticator app
+function askForCode(main, ticket) {
+  document.body.classList.add("login-state");
+  document.title = "Enter your code · JobDesk";
+  const feedback = h("div", { "aria-live": "polite" });
+  const input = h("input", { name: "code", id: "totp-code", inputmode: "numeric", autocomplete: "one-time-code",
+    pattern: "[0-9]{6}", maxlength: 6, required: true, "aria-describedby": "totp-help" });
+  const form = h("form", { class: "auth-form", onsubmit: async event => {
+    event.preventDefault();
+    const button = form.querySelector("button[type=submit]");
+    button.disabled = true;
+    feedback.replaceChildren();
+    try {
+      const result = await api("/api/auth/code", { method: "POST", body: { ticket, code: input.value.trim() } });
+      await signedIn(result.user);
+    } catch (error) {
+      feedback.replaceChildren(message(error.message, true));
+      button.disabled = false;
+      input.select();
+      if (/new link/i.test(error.message)) {          // expired, or too many wrong codes
+        form.replaceWith(h("button", { type: "button", class: "secondary", onclick: () => renderLogin(main) }, "Ask for a new link"));
+      }
+    }
+  } },
+    h("label", { class: "field", for: "totp-code" }, "Six-digit code", input),
+    h("button", { type: "submit" }, "Sign in"));
+  main.replaceChildren(h("section", { class: "auth-card" },
+    h("h1", null, "Enter your code"),
+    h("p", { class: "muted", id: "totp-help" }, "This is an administrator account. Open your authenticator app and enter the current code for JobDesk."),
+    feedback, form));
+  input.focus();
 }
 
 // A page may name the career fields it belongs to (page.fields, e.g. ["forestry"]).

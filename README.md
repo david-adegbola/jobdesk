@@ -16,8 +16,8 @@ Ammattiluokitus) and `taxonomy/roles.json` (about 90 occupations with ISCO-08 un
 and Finnish/English title patterns), loaded by `core/taxonomy.py`. Towns and regions are Statistics Finland's
 Kunnat/Maakunnat 2026 list (`taxonomy/places.json`, CC BY 4.0). Members see every field until they choose theirs.
 
-It started as a forestry careers portal. A small standalone version of the Finnish checker, written for a
-Metropolia job application, lives in its own repository (finnish-check) and shares this repository's `core/` code.
+A small standalone version of the Finnish checker lives in its own repository (finnish-check) and shares this
+repository's `core/` code.
 
 Python 3 standard library, SQLite and plain HTML/CSS/JS: nothing to install. The AI features run in **mock mode**
 without an API key.
@@ -132,12 +132,12 @@ evaluated or certified against WCAG 2.1 Level AA.
   in English, Finnish or both. Set your **master profile** once: the main CV, and practical details
   (start date, hours, places, work permit, licences) that the letter may use. The tailored CV is a
   copy of the main CV with a summary written for the job and the ad's skills first. The letter
-  follows the CV repository's rules (CV-RULES.md sections 4-6 and 9): header, date, recipient,
+  follows a fixed layout (`core/documents.py`): header, date, recipient,
   subject "Application: <job>, <company> <city>", greeting by first name, five short paragraphs
   ending with an honest Finnish line, closing and contacts. The email is the short "I just applied"
   note. Every written sentence cites CV facts and is checked like **Draft an answer**; buzzwords and
   em dashes are flagged. Edits are kept unless you confirm replacing them. Downloads: letter PDF
-  (LaTeX, with the shared `cv-style.sty`; named like `Aino-Makela-Cover-Letter-Data-Analyst-EN.pdf`),
+  (LaTeX, JobDesk's own layout in `cv-templates/default/`; named like `Aino-Makela-Cover-Letter-Data-Analyst-EN.pdf`),
   letter text, the CV PDF, and the email via Copy or "Open in email". The writing runs in the
   background queue. AI writes the text only in live mode with "AI with your CV" on; otherwise CV
   facts are copied in for you to rewrite.
@@ -166,9 +166,8 @@ evaluated or certified against WCAG 2.1 Level AA.
   back is opened again. Each job shows a 0–100 **Match** against the member's own CVs.
   **Search scope:** Discover searches every field; a member's chosen fields are ticked as the default filter and
   can be unticked (`field=all` in the address).
-  **Administrator view:** jobs the administrator stored earlier under their own job types (Industrial,
-  Construction, Warehouse, IT-Data centre) are tagged "Only you" and never shown to members. `python3 server.py --prune-unrelated-jobs` (add
-  `--apply` to delete, after an automatic backup) removes stored jobs that nobody can see.
+  `python3 server.py --prune-unrelated-jobs` (add `--apply` to delete, after an automatic backup) removes stored
+  jobs that belong to no career field, so nobody can see them.
 - **Show text in English:** Discover and My jobs have an Original / English switch, remembered in the
   browser (Home follows it). English machine-translates Finnish and Swedish titles on the device with the browser's built-in Translator API: nothing is sent to a server
   and there is no cost. It needs desktop Chrome 138+ or Edge 148+; the first use downloads a
@@ -195,21 +194,13 @@ evaluated or certified against WCAG 2.1 Level AA.
   the sample is not saved to the account. Create multiple private Finnish or English CVs with
   profile, education, experience, skills, research/projects, certifications, languages and links.
   Edit, copy or delete a CV, then
-  view its formatted PDF using the same LaTeX document layout and shared style as the
-  original role CVs. Imported role PDFs are compiled on demand from their original LaTeX source when
-  a prebuilt PDF is not present in the CV repository. On startup, JobDesk imports the administrator's
-  existing Finnish and English role CVs from the configured CV repository once, including forestry, industrial, IT, sales, trainee
-  and warehouse versions. These are editable text copies stored only in the administrator's account.
-  Their download uses the exact original, role-specific PDF compiled from the LaTeX source in the
-  CV repository. New CVs created by members use that same LaTeX style and document structure:
+  view its formatted PDF in JobDesk's own LaTeX layout (`cv-templates/default/`, built by `cv_pdf.py`):
   centered name and role, contact header, paragraph summary, labeled education and skills rows,
   dated experience entries with indented details, optional Hobbies, and the standard References
-  section. Member CV PDFs are compiled on the server from saved data and are not uploaded to the
-  shared repository.
-  Choosing the other language in the CV editor opens that CV's version in the other language when
-  one exists (imported role CVs come in Finnish/English pairs; drafts from What to study are
-  rebuilt in that language). Without one, the text stays as written and only the PDF headings
-  change, so translate it before saving.
+  section. Member CV PDFs are compiled on the server from saved data, in a locked-down LaTeX run, and cached
+  per member.
+  Choosing the other language in the CV editor rebuilds a draft from What to study in that language. Otherwise
+  the text stays as written and only the PDF headings change, so translate it before saving.
 - **Account** (Profile, from the avatar): your progress as colour blocks (jobs checked against your CV, applications
   sent, Finnish level), a link to What to study, and the settings as rows: fields and Finnish, the "AI with your CV"
   switch, data download, invitations (administrator), deleting the account and signing out.
@@ -217,6 +208,11 @@ evaluated or certified against WCAG 2.1 Level AA.
   confirm). There are no passwords: you sign in with a one-time link sent to your email
   (`JOBDESK_EMAIL_BACKEND`, see `mailer.py`). Administrators can create single-use, seven-day
   invitation codes; with `JOBDESK_OPEN_SIGNUP=0` only people with a code can create an account.
+- **Administrators** are separate accounts (no CVs or applications), created on the command line with
+  `scripts/create_admin.py`. They sign in with the emailed link **and** a six-digit code from an authenticator
+  app (TOTP, RFC 6238). Being an administrator is the `is_admin` flag on the account; nothing depends on a
+  particular email address or name. User 1 is the system account "JobDesk": it owns the shared listings and
+  can't sign in.
 
 ## AI and mock mode
 
@@ -232,9 +228,9 @@ are sent for drafting, and only with the member's opt-in. Evaluations: `python3 
 `https://<server-ip-with-dashes>.sslip.io`, behind an application account. Use it from any phone or
 computer.
 
-**Mac (optional).** First run `python3 server.py --provision-admin` to set the local administrator
-account, then `python3 server.py` to open http://localhost:8765. Its `data/jobdesk.db` is separate
-from the server's, so treat it as a test copy.
+**Development copy (in a container, see `AGENTS.md`).** Create a local administrator with
+`python3 scripts/create_admin.py`, then `python3 server.py --no-browser` serves <http://localhost:8765>. Its
+`data/jobdesk.db` is separate from the server's, so treat it as a test copy.
 
 Paths, host and port come from environment variables; see `config.py`.
 
@@ -252,51 +248,40 @@ Paths, host and port come from environment variables; see `config.py`.
 3. **Check SSH works:** `ssh ubuntu@<ip>`.
 4. **Install** from this repo on the Mac:
    ```bash
-   JOBDESK_CV_GIT_URL=https://github.com/<you>/cv.git deploy/deploy.sh ubuntu@<ip> --setup
+   deploy/deploy.sh ubuntu@<ip> --setup
    ```
-   It installs Python, git, SQLite, Caddy and the LaTeX packages used by the shared CV template,
-   opens the firewall, clones the CV repository named in `JOBDESK_CV_GIT_URL`, configures HTTPS and
-   starts the app. It prints the address at the end. The HTTPS certificate is fetched on the first visit.
+   It installs Python, git, SQLite, Caddy and the LaTeX packages used by the CV layout, opens the firewall,
+   configures HTTPS and starts the app. It prints the address at the end. The HTTPS certificate is fetched on the
+   first visit.
 
    Private settings never go in the repo. Put them in `/srv/jobdesk/private.env` on the server (read by
-   the service if it exists), for example `JOBDESK_CV_TEMPLATE_OWNER=<the name in the CV template footer>`;
-   without it, member CV PDFs are not built. The owner tools (prompt builder, Prep page) read
-   `/srv/jobdesk/owner/profile.json` (see `owner_profile.example.json`); without it they answer
-   "not set up". Both must be readable by the `jobdesk` user. See `.env.example` for every setting.
-5. **Copy your data up**, once:
+   the service if it exists, readable by the `jobdesk` user), for example `JOBDESK_PUBLIC_URL` and the SMTP
+   settings. See `.env.example` for every setting.
+5. **Create the administrator** on the server. It asks for the email address and a display name, then shows a
+   set-up key for your authenticator app once and asks for a code to confirm:
    ```bash
-   deploy/upload-data.sh ubuntu@<ip>
+   ssh -t ubuntu@<ip> 'sudo -u jobdesk env JOBDESK_DATA=/srv/jobdesk/data python3 /srv/jobdesk/app/scripts/create_admin.py'
    ```
-   The upload provisions the existing owner account without dropping existing tracker data. Sign in
-   with a link sent to the owner email, then create invitation codes from **Account**. From then on,
-   use the server copy.
+   Sign in with a link sent to that address and a code from the app, then create invitation codes from
+   **Account**.
 
 To use your own domain instead of sslip.io, point its DNS at the server's IP, then run:
 `ssh -t ubuntu@<ip> sudo JOBDESK_DOMAIN=jobs.example.com bash /srv/jobdesk/app/deploy/install.sh`.
 If sslip.io's certificate ever fails (Let's Encrypt limits shared domains), a free DuckDNS name
 works the same way.
 
-### Migrating an existing server
+### Copying a database up
 
-Deploy the new code normally; the installer removes Caddy Basic Auth and enables JobDesk accounts.
-Then set the owner's email on the existing owner record without replacing the server database
-(sign-in is by emailed link; old passwords are cleared):
-
-```bash
-ssh -t ubuntu@<ip> sudo -u jobdesk env JOBDESK_DATA=/srv/jobdesk/data JOBDESK_CV_REPO=/srv/jobdesk/cv \
-  /usr/bin/python3 /srv/jobdesk/app/server.py --provision-admin
-```
-
-This preserves existing user 1 and its tracker data. Use `upload-data.sh` only when intentionally
-copying a database from your Mac; uploading with `--replace` overwrites all server accounts, CVs,
-applications and invitation records with the local database.
+`deploy/upload-data.sh ubuntu@<ip>` copies `data/jobdesk.db` from your Mac. Use it only when intentionally
+replacing the server's data: with `--replace` it overwrites all server accounts, CVs, applications and invitation
+records with the local database.
 
 ## Day to day
 
 | What | How |
 |---|---|
 | Ship a code change | commit, then `deploy/deploy.sh ubuntu@<ip>` (only committed files are sent) |
-| Sign in | Enter your email on the sign-in page and open the link (development mode prints it in the server log) |
+| Sign in | Enter your email on the sign-in page and open the link (development mode prints it in the server log); administrators then enter the code from their authenticator app |
 | Download a backup to the Mac | `deploy/backup.sh ubuntu@<ip>` → `data/backups/` |
 | See the logs | `ssh ubuntu@<ip> journalctl -u jobdesk -n 50` |
 
@@ -305,7 +290,6 @@ What runs on the server (`deploy/systemd/`):
 - `jobdesk.service`: the app as the `jobdesk` user, on 127.0.0.1:8765, restarted if it stops.
 - `jobdesk-jobs.timer`: the job check (`server.py --check-jobs`) at 06:00 and 15:00 Helsinki time; it also closes
   listings that are over and deletes old employer submissions.
-- `jobdesk-pull.timer`: `git pull` of the cv repo every 10 minutes.
 - `jobdesk-backup.timer`: a copy of the database every day in `/srv/jobdesk/backups`, 14 kept.
 - Caddy (`deploy/Caddyfile`): HTTPS and security headers; JobDesk handles accounts and `X-Robots-Tag`.
 
@@ -339,12 +323,11 @@ jobdesk/
 ├── scripts/seed_demo.py  fictional demo jobs for development
 ├── language.py      Finnish / English / Swedish detection, used by the English switch
 ├── skills.py        What to study: skills asked for by role type vs. the member's CVs
-├── match.py         match score, blockers, employer and PDF links
-├── prompt.py        new-CV questions and prompt
-├── prep.py          Prep page: reads prep/*.yaml, fills in the job, applies saved answers
-├── prep/            call script, questions and blocker answers per job type (YAML subset)
+├── match.py         match score and blockers
+├── cv_pdf.py        CV and cover letter PDFs (JobDesk's LaTeX layout in cv-templates/default/)
+├── core/totp.py     authenticator codes for administrators (RFC 6238)
+├── scripts/create_admin.py  creates an administrator account (asks in the terminal)
 ├── ics.py           calendar export
-├── facts.py         reads facts.json from the cv repo
 ├── static/          HTML, CSS, JS (one file per page in static/pages/)
 ├── tests/           isolated database and HTTP API tests
 ├── deploy/          install.sh, deploy.sh, upload-data.sh, backup.sh, Caddyfile, systemd/

@@ -58,18 +58,6 @@ with open(config.SOURCES_FILE, encoding="utf-8") as _file:
 SOURCES = {source["id"]: source for source in SOURCE_CONFIG["sources"]}
 SOURCE_BY_NAME = {source["name"]: source for source in SOURCES.values()}
 
-# The administrator's own job types from before JobDesk covered several fields (they came from Jobly
-# searches, which are no longer read). Jobs stored with these categories stay in the administrator's
-# account and are never shown to members.
-PERSONAL_CATEGORIES = ["Industrial", "Construction", "Warehouse", "IT-Data centre"]
-# Default CV for each job type (the Match column may suggest a better one)
-CV_FOR_TYPE = {
-    "Industrial": "industrial-master",
-    "Construction": "industrial-master",     # construction-master was merged into it (cv repo, 2026-10-31)
-    "Warehouse": "warehouse-master",
-    "Forestry": "forestry-master",
-    "IT-Data centre": "it-field-technician",
-}
 # The forestry word lists now live in fields/forestry.json; these names stay for older code
 FORESTRY_RELEVANCE_WORDS = FORESTRY["relevance"]["words"]
 FORESTRY_CORE_WORDS = FORESTRY["relevance"]["core_words"]
@@ -78,12 +66,6 @@ WHOLE_WORDS = set(FORESTRY["relevance"]["whole_words"])
 # every public-sector job, so they get the stricter core-word rule (core/fields.py).
 FORESTRY_ONLY_SOURCES = {s["name"] for s in SOURCES.values() if s["kind"] == "field_board"}
 BROAD_AD_SOURCES = {s["name"] for s in SOURCES.values() if s["kind"] == "broad_portal"}
-# The administrator's IT-Data centre type (jobs added by hand): a title must contain one of these words
-TITLE_MUST_MATCH = {
-    "it": ["tuki", "support", "asentaja", "kenttä", "field", "lähituki", "helpdesk", "service desk",
-           "teknikko", "technician", "datakeskus", "data center", "data centre", "laite"],
-}
-DATA_CENTRE_WORDS = ["datakeskus", "data center", "data centre"]
 
 DELAY_SECONDS = 10     # Metsälehti's robots.txt asks for 10 s between requests
 # URLs come from sources.json; the names stay because the readers and tests use them
@@ -447,18 +429,6 @@ def read_links(pages, base_url, href_pattern, id_pattern=None):
                 job["id"] = posting_id(job["url"], id_pattern, job["id"])
             jobs.setdefault(job["id"], job)
     return list(jobs.values())
-
-
-def guess_category(text):
-    """Job type for an administrator's own non-forestry job added by hand."""
-    t = (text or "").lower()
-    if any(w in t for w in DATA_CENTRE_WORDS) or any(title_has(t, w) for w in TITLE_MUST_MATCH["it"]):
-        return "IT-Data centre"
-    if any(w in t for w in ("varasto", "logisti", "warehouse", "keräily", "trukki")):
-        return "Warehouse"
-    if any(w in t for w in ("rakennus", "rakentaj", "kirvesmies", "construction", "raudoittaj")):
-        return "Construction"
-    return "Industrial"
 
 
 def default_field_ids():

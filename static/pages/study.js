@@ -50,7 +50,7 @@ register({
       button.addEventListener("click", () => startCv(role, button));
       main.append(h("section", { class: "card study-role", "aria-labelledby": `role-${role.id}` },
         h("div", { class: "study-head" },
-          h("h2", { id: `role-${role.id}` }, role.label, role.personal ? h("span", { class: "tag" }, "Only you") : ""),
+          h("h2", { id: `role-${role.id}` }, role.label),
           h("p", { class: "muted small" },
             `${role.jobs} job${role.jobs === 1 ? "" : "s"}` +
             (role.internships ? `, ${role.internships} internship or summer job${role.internships === 1 ? "" : "s"}` : "") +

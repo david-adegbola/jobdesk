@@ -5,8 +5,7 @@ prepare(job, cv_content, profile, recipient, language, finnish_level, settings, 
     -> {"cv_content": tailored CV content, "letter": {...}, "email": {...}, "checks": {...},
         "method", "model", "prompt_version", "notice"}
 
-The layout and content rules follow the CV repository's CV-RULES.md (sections 4-6 and 9), written here
-generically so they work for any student:
+The layout and content rules, written generically so they work for any student:
   letter    header (name, job title, location, phone, email), date, recipient, bold subject
             "Application: <job>, <company> <city>", greeting by first name or "Hello,", then five short
             paragraphs: (1) what and why, (2) the most relevant experience, (3) what is new and how the person
@@ -19,7 +18,7 @@ generically so they work for any student:
 Grounding: every sentence the AI writes (or the mock copies) cites CV facts or practical details and is checked
 by core.verify, exactly like "Draft an answer". Failing sentences are kept, marked, for the person to fix.
 Fixed phrases (the opener, the Finnish line, the closing...) come from TEXT below and are not AI output.
-Writing style: style_warnings() flags the "AI tells" CV-RULES.md section 5 lists (buzzwords, em dashes...).
+Writing style: style_warnings() flags common "AI tells" (buzzwords, em dashes...).
 """
 
 import re
@@ -75,7 +74,7 @@ TEXT = {
     },
 }
 
-# CV-RULES.md section 5: words and patterns that make writing look AI-generated
+# Words and patterns that make writing look AI-generated
 AI_TELLS = re.compile(
     r"\b(?:crucial|enhance[sd]?|showcas\w*|foster\w*|leverag\w*|passionate|dynamic|results-driven|"
     r"proven track record|growing sector|team collaboration|not only\b.*\bbut also|"

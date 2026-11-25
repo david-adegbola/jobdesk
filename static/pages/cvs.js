@@ -147,7 +147,7 @@ register({
       isDirty = () => textChanged() || controls.language.value !== current.original.language;
       const languageNote = h("p", { class: "muted small", role: "status" }, current.languageNote || "");
       // Choosing a language opens this CV's version in that language when there is one
-      // (imported role CVs come in Finnish/English pairs); otherwise the text stays as written.
+      // (a draft from What to study is rebuilt in that language); otherwise the text stays as written.
       async function switchLanguage(lang) {
         const other = (current.versions || {})[lang];
         const target = other && other !== current.id ? cvs.find(cv => cv.id === other) : null;

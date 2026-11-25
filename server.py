@@ -10,8 +10,6 @@ holds, with Caddy in front for HTTPS and the login (see deploy/). Paths and port
 
 import json
 import re
-import shutil
-import subprocess
 import sys
 import threading
 import secrets
@@ -29,17 +27,12 @@ sys.path.insert(0, str(APP))
 
 import config
 import base64     # noqa: E402
-import cv_import   # noqa: E402
 import cv_latex  # noqa: E402
 import cv_pdf    # noqa: E402
 import auth     # noqa: E402
 import db       # noqa: E402
-import facts    # noqa: E402
 import ics      # noqa: E402
-import prep     # noqa: E402
-import prompt   # noqa: E402
 import match    # noqa: E402
-import owner    # noqa: E402
 import public   # noqa: E402
 import scraper  # noqa: E402
 import search   # noqa: E402
@@ -50,14 +43,12 @@ import tasks    # noqa: E402
 from core import fields as core_fields  # noqa: E402
 from core import batch, documents, draft, finnish, fit, jobmeta, jobpage, llm, rank  # noqa: E402
 from core import places as core_places  # noqa: E402
+from core import totp  # noqa: E402
 
 STATIC = APP / "static"
-SHARED_DATA_OWNER = 1
-
-# Which job type a role belongs to (for manual jobs, when no type is chosen)
-ROLE_TYPE = {"salesperson": "Sales"}
-for _type, _cv in scraper.CV_FOR_TYPE.items():
-    ROLE_TYPE.setdefault(_cv, _type)        # first type wins: industrial-master is Industrial, not Construction
+# The system account (user 1, "JobDesk") that owns the shared listings and news. It has no email address,
+# so nobody can sign in as it; administrators are ordinary accounts with is_admin set (scripts/create_admin.py).
+SHARED_DATA_OWNER = db.SYSTEM_USER
 
 ROUTES = []
 
@@ -74,6 +65,7 @@ CV_CONTENT_FIELDS = {
     "experience", "skills", "projects", "hobbies", "certifications", "languages", "links",
 }
 EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
+BODY_ERROR = "The request body must be a JSON object."
 
 # Sign-in emails are limited per address and per network address, so the form can't be used to flood
 # someone's inbox or to run up the email bill: (key) -> recent request times
@@ -117,11 +109,6 @@ def _set_login_cookie(h, user_id):
 
 
 # ---------------------------------------------------------------- helpers
-
-def context():
-    f, warning = facts.load()
-    return f, warning, match.load_roles()
-
 
 def job_text(job):
     # Title and ad only: company and place names would add noise ("Worker Oy", "Teollisuuskatu")
@@ -186,11 +173,9 @@ def enrich(job, roles, f=None):
     best = {**best, "slug": best_cv["title"] if best_cv else ""}
     blockers = match.blockers(" ".join(job.get(k) or "" for k in ("title", "ad_text")), f) if f else []
     # use_cv is the CV's title, for display; use_cv_slug is its slug, for code that looks roles up
-    # (prep.type_for, prompt.build_email). Passing the title there made every lookup miss.
     return {**job, "status": job.get("status") or "", "is_new": bool(job.get("is_new")), "match": best, "blockers": blockers,
             "use_cv": cv["title"] if cv else "",
             "use_cv_slug": cv["slug"] if cv else "",
-            # Member CVs have an id; roles from the CV repository (owner tools) don't
             "use_cv_id": cv.get("id") if cv else None,
             "cv_ready": cv is not None, "use_cv_link": "",
             "use_cv_language": cv["language"] if cv else "",
@@ -214,19 +199,10 @@ def user_fields(user, preferences=None):
     return [i for i in scraper.TAXONOMY.field_ids() if i in chosen] or default
 
 
-def is_personal(job):
-    """The administrator's own non-field jobs: their private job types (scraper.PERSONAL_CATEGORIES) and
-    jobs they added by hand outside every field. Visible to that administrator only."""
-    return job.get("source") == "Personal" or job.get("category") in scraper.PERSONAL_CATEGORIES
-
-
 def can_see(job, user, owner_key="user_id", fields=None):
-    """Private jobs: only the member who collected them. Personal jobs: only their administrator.
-    Shared jobs: members whose fields they belong to."""
+    """Private jobs: only the member who collected them. Shared jobs: members whose fields they belong to."""
     if job.get("private"):
         return job.get(owner_key) == user["id"]
-    if is_personal(job):
-        return bool(user["is_admin"]) and job.get(owner_key) == user["id"]
     return bool(scraper.relevant_fields(job, fields if fields is not None else user_fields(user)))
 
 
@@ -331,7 +307,66 @@ def api_auth_verify(h, m):
         user = db.get_user(user_id)
     if not user["is_active"]:
         return h.error(400, "This account is closed.")
+    if user["is_admin"]:
+        # Administrators also need a code from their authenticator app: the link proves the inbox, the code
+        # proves the phone. No session yet; the page asks for the code and posts it with this ticket.
+        if not db.totp_secret(user["id"]):
+            return h.error(403, "This administrator account has no authenticator set up. Create the administrator "
+                                "again with scripts/create_admin.py.")
+        return {"needs_code": True, "ticket": _new_totp_ticket(user["id"])}
     _set_login_cookie(h, user["id"])
+    h.user = user
+    return {"user": _account_user(user)}
+
+
+# Administrator sign-in, second step: ticket hash -> {"user_id", "expires", "attempts"}. Kept in memory: a restart
+# only means asking for a new link. A ticket allows TOTP_ATTEMPTS codes in TOTP_TICKET_SECONDS.
+TOTP_TICKETS = {}
+TOTP_LOCK = threading.Lock()
+TOTP_TICKET_SECONDS = 5 * 60
+TOTP_ATTEMPTS = 5
+
+
+def _new_totp_ticket(user_id):
+    ticket = secrets.token_urlsafe(32)
+    now_time = datetime.now(timezone.utc).timestamp()
+    with TOTP_LOCK:
+        for key in [k for k, v in TOTP_TICKETS.items() if v["expires"] < now_time]:
+            del TOTP_TICKETS[key]
+        TOTP_TICKETS[db._hash_token(ticket)] = {"user_id": user_id, "expires": now_time + TOTP_TICKET_SECONDS,
+                                                "attempts": 0}
+    return ticket
+
+
+@route("POST", "/api/auth/code")
+def api_auth_code(h, m):
+    """The administrator's authenticator code, after the magic link. Signs in when it matches."""
+    body = h.json()
+    ticket = body.get("ticket") if isinstance(body, dict) else None
+    code = body.get("code") if isinstance(body, dict) else None
+    if not isinstance(ticket, str) or not isinstance(code, str) or len(ticket) > 100 or len(code) > 20:
+        return h.error(400, "Enter the six-digit code from your authenticator app.")
+    key = db._hash_token(ticket)
+    now_time = datetime.now(timezone.utc).timestamp()
+    with TOTP_LOCK:
+        entry = TOTP_TICKETS.get(key)
+        if not entry or entry["expires"] < now_time:
+            TOTP_TICKETS.pop(key, None)
+            return h.error(400, "This sign-in has expired. Ask for a new link.")
+        entry["attempts"] += 1
+        if entry["attempts"] > TOTP_ATTEMPTS:
+            del TOTP_TICKETS[key]
+            return h.error(429, "Too many wrong codes. Ask for a new link.")
+        user_id = entry["user_id"]
+    step = totp.verify(db.totp_secret(user_id), code)
+    if step is None or not db.use_totp_step(user_id, step):
+        return h.error(400, "That code didn't work. Check the time on your phone and enter the newest code.")
+    with TOTP_LOCK:
+        TOTP_TICKETS.pop(key, None)
+    user = db.get_user(user_id)
+    if not user or not user["is_active"] or not user["is_admin"]:
+        return h.error(400, "This account is closed.")
+    _set_login_cookie(h, user_id)
     h.user = user
     return {"user": _account_user(user)}
 
@@ -425,25 +460,6 @@ def api_build_user_cv(h, m):
     cv = db.get_cv(cv_id, user_id)
     if not cv:
         return h.error(404, "CV not found.")
-    source_path = db.get_cv_import_source(cv_id, user_id)
-    if source_path:
-        try:
-            pdf = _read_imported_cv_pdf(source_path)
-        except FileNotFoundError:
-            return h.error(
-                503, "Formatted PDF building is not available on this server. Install the JobDesk LaTeX packages and try again.",
-            )
-        except cv_latex.PdfBuildError as error:
-            return h.error(422, str(error))
-        except OSError:
-            return h.error(404, "The original formatted PDF is not available for this CV.")
-        if pdf is None:
-            return h.error(404, "The original formatted PDF is not available for this CV.")
-        filename = cv_latex.safe_filename(cv["title"])
-        return (
-            pdf, "application/pdf",
-            {"Content-Disposition": f'inline; filename="{filename}"'},
-        )
     # A member's own CV: the default JobDesk layout (cv_pdf), from the cache unless the CV changed.
     # ?download=1 saves it; otherwise the browser shows it (the preview).
     try:
@@ -461,56 +477,6 @@ def api_build_user_cv(h, m):
         pdf, "application/pdf",
         {"Content-Disposition": f'{disposition}; filename="{cv_pdf.download_name(cv)}"',
          "Cache-Control": "private, no-store"},
-    )
-
-
-def _resolve_imported_cv_file(source_path, suffix):
-    repo = config.CV_REPO.resolve()
-    source = (repo / source_path).resolve()
-    if not source.is_relative_to(repo) or source.suffix.lower() != ".tex":
-        return None
-    file = source.with_suffix(suffix).resolve()
-    return file if file.is_relative_to(repo) else None
-
-
-def _read_imported_cv_pdf(source_path):
-    original_pdf = _resolve_imported_cv_file(source_path, ".pdf")
-    if original_pdf and original_pdf.is_file():
-        return original_pdf.read_bytes()
-
-    source = _resolve_imported_cv_file(source_path, ".tex")
-    if not source or not source.is_file():
-        return None
-    return cv_latex.build_original_pdf(source)
-
-
-@route("GET", r"/api/cvs/(\d+)/(original\.pdf|source\.tex)")
-def api_original_cv_file(h, m):
-    source_path = db.get_cv_import_source(int(m.group(1)), h.user["id"])
-    if not source_path:
-        return h.error(404, "Original CV files are not available for this CV.")
-    is_pdf = m.group(2) == "original.pdf"
-    file = _resolve_imported_cv_file(source_path, ".pdf" if is_pdf else ".tex")
-    if not file:
-        return h.error(404, "Original CV files are not available for this CV.")
-    try:
-        content = _read_imported_cv_pdf(source_path) if is_pdf else file.read_bytes()
-    except FileNotFoundError:
-        return h.error(
-            503, "Formatted PDF building is not available on this server. Install the JobDesk LaTeX packages and try again.",
-        )
-    except cv_latex.PdfBuildError as error:
-        return h.error(422, str(error))
-    except OSError:
-        return h.error(404, "Original formatted PDF or LaTeX source is not available.")
-    if content is None:
-        return h.error(404, "Original formatted PDF or LaTeX source is not available.")
-    filename = re.sub(r"[^A-Za-z0-9._-]", "_", file.name)
-    disposition = "inline" if is_pdf else "attachment"
-    content_type = "application/pdf" if is_pdf else "application/x-tex; charset=utf-8"
-    return (
-        content, content_type,
-        {"Content-Disposition": f'{disposition}; filename="{filename}"'},
     )
 
 
@@ -579,8 +545,7 @@ def api_state(h, m):
         "facts": {}, "facts_warning": None,
         "roles": [{"slug": role["slug"], "title": role["title"]} for role in roles],
         "statuses": db.STATUSES,
-        "job_types": list(dict.fromkeys([scraper.category_for([i]) for i in fields]
-                     + (scraper.PERSONAL_CATEGORIES if user["is_admin"] else []))),
+        "job_types": list(dict.fromkeys(scraper.category_for([i]) for i in fields)),
         "fields": [{"id": f["id"], "label_en": f["en"], "label_fi": f["fi"], "category": scraper.category_for([f["id"]])}
                    for f in scraper.TAXONOMY.fields],
         "regions": core_places.load().regions,
@@ -640,8 +605,7 @@ class JobPresenter:
     def __call__(self, job):
         safe = {key: value for key, value in job.items()
                 if key not in {"user_id", "external_id", "contact_name", "contact_phone"}}
-        safe["personal"] = is_personal(job)     # only ever true for the admin
-        matched = [] if safe["personal"] else scraper.relevant_fields(job, self.fields)
+        matched = scraper.relevant_fields(job, self.fields)
         safe["fields"] = matched
         if matched:     # show the job under the member's own field, e.g. a Valtiolle job as "IT"
             safe["category"] = scraper.category_for(matched)
@@ -680,7 +644,7 @@ def _pick_score(job):
 def api_jobs(h, m):
     """The jobs a member can see. ?scope=mine: only theirs (saved, tracked or collected), for My jobs, the
     Tracker, Account and drafting. ?scope=home: theirs plus the best-matching open ads, for Home. Without a
-    scope: every visible job (the owner tools); Discover uses /api/search instead."""
+    scope: every visible job; Discover uses /api/search instead."""
     from urllib.parse import parse_qs
     scope = (parse_qs(urlparse(h.path).query).get("scope") or [""])[0]
     fields = user_fields(h.user)
@@ -692,10 +656,10 @@ def api_jobs(h, m):
     extra = {}
     if scope == "home":
         mine = [job for job in shown if _is_mine(job)]
-        open_ads = [job for job in shown if not _is_mine(job) and not job.get("personal")
+        open_ads = [job for job in shown if not _is_mine(job)
                     and (job.get("days_left") is None or job["days_left"] >= 0)]
         open_ads.sort(key=lambda job: -_pick_score(job))
-        extra["open_total"] = len([job for job in shown if not job.get("private") and not job.get("personal")
+        extra["open_total"] = len([job for job in shown if not job.get("private")
                                    and job.get("listing_status") != "expired"])
         shown = mine + open_ads[:HOME_PICKS]
     if scope in ("mine", "home"):
@@ -1712,209 +1676,11 @@ def api_calendar(h, m):
             {"Content-Disposition": 'attachment; filename="jobdesk.ics"'})
 
 
-# ---------------------------------------------------------------- CVs
-
-REPO = config.CV_REPO
-
-
-def last_updated(slug):
-    try:
-        out = subprocess.run(["git", "log", "-1", "--format=%cs", "--", f"roles/{slug}"], cwd=REPO,
-                             capture_output=True, text=True, timeout=10).stdout.strip()
-    except (OSError, subprocess.SubprocessError):
-        out = ""
-    if out:
-        return out
-    files = list((REPO / "roles" / slug).glob("*"))
-    return date.fromtimestamp(max(f.stat().st_mtime for f in files)).isoformat() if files else ""
-
-
-@route("GET", "/api/roles")
-def api_roles(h, m):
-    roles = cv_roles(h.user["id"])
-    used = db.applications_per_role(h.user["id"])
-    return {"roles": [{"slug": role["slug"], "title": role["title"],
-                       "language": role["language"], "applications": used.get(role["slug"], 0)}
-                      for role in roles], "pdflatex": False}
-
-
-@route("POST", "/api/build")
-def api_build(h, m):
-    if not h.user["is_admin"]:
-        return h.error(404, "Not found.")
-    if not shutil.which("pdflatex"):
-        return {"ok": False, "message": "pdflatex isn't installed here. Push the cv repo to GitHub to build the PDFs."}
-    built, failed = [], []
-    for tex in sorted((REPO / "roles").glob("*/cv-*.tex")):
-        name = tex.stem
-        ok = all(subprocess.run(["pdflatex", "-interaction=nonstopmode", "-halt-on-error", tex.name],
-                                cwd=tex.parent, capture_output=True, timeout=120).returncode == 0 for _ in range(2))
-        (built if ok else failed).append(f"{tex.parent.name}/{name}")
-    for d in sorted((REPO / "roles").glob("*/")):
-        if shutil.which("pdfunite"):        # combine.sh follows the role's Language line (and skips if a PDF is missing)
-            subprocess.run(["sh", str(REPO / "shared" / "combine.sh"), str(d)], cwd=REPO, capture_output=True)
-    msg = f"Built {len(built)} PDFs locally (in each roles/<role>/ folder; they are git-ignored)."
-    if failed:
-        msg += " Failed: " + ", ".join(failed) + ". Check the .log file next to each."
-    return {"ok": not failed, "message": msg}
-
-
-# ---------------------------------------------------------------- new CV prompt
-
-BODY_ERROR = "The request body must be a JSON object."
-
-
-def _prompt_body(h):
-    """The request body of a prompt route, or None when it (or its "job"/"answers") isn't an object."""
-    body = h.json()
-    if not isinstance(body, dict):
-        return None
-    for key in ("job", "answers"):
-        if body.get(key) is not None and not isinstance(body[key], dict):
-            return None
-    return body
-
-
-def _prompt_job(h, m):
-    if m.group(1):
-        job = db.get_job(int(m.group(1)), h.user["id"])
-        if not job:
-            raise KeyError(m.group(1))
-        return job
-    body = h.json() if h.command == "POST" else {}
-    return body.get("job") or {}
-
-
-@route("GET", r"/api/prompt/(\d+)")
-def api_prompt_analyse(h, m):
-    if not h.user["is_admin"]:
-        return h.error(404, "Not found.")
-    f, _, roles = context()
-    return prompt.analyse(_prompt_job(h, m), roles, f)
-
-
-@route("POST", r"/api/email-prompt(?:/(\d+))?")
-def api_email_prompt(h, m):
-    if not h.user["is_admin"]:
-        return h.error(404, "Not found.")
-    """Application email prompt. With a job id it is also saved in that job's tracker notes."""
-    body = _prompt_body(h)
-    if body is None:
-        return h.error(400, BODY_ERROR)
-    f, _, roles = context()
-    job = db.get_job(int(m.group(1)), h.user["id"]) if m.group(1) else (body.get("job") or {})
-    if m.group(1) and not job:
-        raise KeyError(m.group(1))
-    if m.group(1) and not job.get("ad_text") and job.get("url"):
-        text = scraper.fetch_ad_text(job["url"])
-        if text:
-            db.update_job_ad_text(job["id"], text)
-            job = db.get_job(job["id"], h.user["id"])
-    analysis = prompt.analyse(job, roles, f)
-    if m.group(1):
-        analysis["suggested_cv"] = enrich(job, roles, f)["use_cv_slug"]
-    if body.get("analyse_only"):
-        return analysis
-    text, missing = prompt.build_email(job, analysis, body.get("answers") or {}, roles)
-    saved = False
-    if text and m.group(1):
-        slug = (body.get("answers") or {}).get("cv_role") or analysis.get("suggested_cv") or analysis["closest"]
-        db.save_email_prompt(job["id"], text, {"cv_role": slug, "employer_link": match.employer_link(slug)}, h.user["id"])
-        saved = True
-    return {"prompt": text, "missing": missing, "saved": saved}
-
-
-@route("POST", r"/api/prompt(?:/(\d+))?")
-def api_prompt_build(h, m):
-    if not h.user["is_admin"]:
-        return h.error(404, "Not found.")
-    body = _prompt_body(h)
-    if body is None:
-        return h.error(400, BODY_ERROR)
-    f, _, roles = context()
-    job = db.get_job(int(m.group(1)), h.user["id"]) if m.group(1) else (body.get("job") or {})
-    if m.group(1) and not job:
-        raise KeyError(m.group(1))
-    if m.group(1) and not job.get("ad_text") and job.get("url"):
-        text = scraper.fetch_ad_text(job["url"])     # one request; stored, so it's read only once
-        if text:
-            db.update_job_ad_text(job["id"], text)
-            job = db.get_job(job["id"], h.user["id"])
-    analysis = prompt.analyse(job, roles, f)
-    if body.get("analyse_only"):
-        return analysis
-    text, missing = prompt.build(analysis, body.get("answers") or {})
-    return {"prompt": text, "missing": missing, "analysis": analysis}
-
-
-# ---------------------------------------------------------------- prep (call script and interview answers)
-
-@route("GET", r"/api/prep/(\d+)(?:/(\w+))?")
-def api_prep(h, m):
-    if not h.user["is_admin"]:
-        return h.error(404, "Not found.")
-    """Prep for one job. The type comes from the CV used (or the job's category) unless given in the path."""
-    f, _, roles = context()
-    job = next((j for j in db.list_jobs(h.user["id"]) if j["id"] == int(m.group(1))), None)
-    if not job:
-        raise KeyError(m.group(1))
-    e = enrich(job, roles, f)
-    job_type = m.group(2) or prep.type_for(e["use_cv_slug"], job.get("category"))
-    if job_type not in prep.TYPES:
-        return h.error(400, f"Unknown job type {job_type!r}.")
-    app = db.get_application(job["id"], h.user["id"])
-    if not job.get("contact_name") and app and app["contact"]:       # e.g. "Esa Räsänen 040 123 4567"
-        job = {**job, "contact_name": re.sub(r"[+\d\s()-]+$", "", app["contact"]).strip()}
-    return {"job": {k: job.get(k) or "" for k in ("id", "title", "company", "location", "url", "contact_name",
-                                                  "contact_phone", "deadline")},
-            "status": job.get("status") or "", "cv": e["use_cv"],
-            "types": prep.labels(), **prep.build(job, job_type, e["blockers"], db.prep_answers(job_type, h.user["id"]))}
-
-
-@route("POST", "/api/prep/answer")
-def api_prep_answer(h, m):
-    if not h.user["is_admin"]:
-        return h.error(404, "Not found.")
-    body = h.json()
-    if not isinstance(body, dict):
-        return h.error(400, BODY_ERROR)
-    job_type, qid = body.get("type") or "", body.get("id") or ""
-    a_fi, a_en = body.get("a_fi") or "", body.get("a_en") or ""
-    if not all(isinstance(value, str) for value in (job_type, qid, a_fi, a_en)):
-        return h.error(400, "Question type, id and answers must be text.")
-    if len(a_fi) > 5000 or len(a_en) > 5000:
-        return h.error(400, "Answers must be 5,000 characters or fewer.")
-    if job_type not in prep.TYPES or qid not in prep.question_ids(job_type):
-        return h.error(400, "Unknown question.")
-    db.save_prep_answer(job_type, qid, a_fi, a_en, h.user["id"])
-    return {"ok": True}
-
-
-# ---------------------------------------------------------------- insights
-
-@route("GET", "/api/insights")
-def api_insights(h, m):
-    if not h.user["is_admin"]:
-        return h.error(404, "Not found.")
-    f, _, roles = context()
-    jobs = [enrich(j, roles) for j in db.list_jobs(h.user["id"]) if can_see(j, h.user)]
-    counts = {}
-    for j in jobs:
-        for b in j["blockers"]:
-            counts[b] = counts.get(b, 0) + 1
-    total = len(jobs)
-    gaps = sorted(({"blocker": b, "jobs": n, "percent": round(100 * n / total) if total else 0}
-                   for b, n in counts.items()), key=lambda x: -x["jobs"])
-    with_text = sum(1 for j in jobs if j["has_ad_text"])
-    return {"total_jobs": total, "jobs_with_ad_text": with_text, "skills_gap": gaps, "funnel": db.funnel(h.user["id"])}
-
-
 # ---------------------------------------------------------------- what to study
 
 def _skills_analysis(user):
     fields = user_fields(user)
-    jobs = [{**job, "personal": is_personal(job)}
-            for job in db.list_jobs(user["id"]) if can_see(job, user, fields=fields)]
+    jobs = [job for job in db.list_jobs(user["id"]) if can_see(job, user, fields=fields)]
     cvs = db.list_cvs(user["id"])
     # Skills come from the keyword profiles of the member's fields that have one (fields/*.json); with none of
     # those chosen, every profile is used so the page still lists common skills.
@@ -2020,11 +1786,11 @@ def llm_settings():
 
 def classification_queue():
     """Shared jobs with a saved ad whose current text hasn't been classified with this prompt version.
-    Personal (administrator-only) jobs and title-only listings are left out."""
+    Title-only listings are left out."""
     stored = db.finnish_levels(finnish.PROMPT_VERSION)
     queue = []
     for job in db.list_jobs(SHARED_DATA_OWNER):
-        if is_personal(job) or not (job.get("ad_text") or "").strip() or not scraper.relevant_fields(job):
+        if not (job.get("ad_text") or "").strip() or not scraper.relevant_fields(job):
             continue
         saved = stored.get(job["id"])
         if saved and saved["text_hash"] == _text_hash(finnish_text(job)):
@@ -2372,7 +2138,7 @@ class Handler(BaseHTTPRequestHandler):
             morsel = cookie.get("jobdesk_session")
             self.session_token = morsel.value if morsel else ""
             self.user = auth.session_user(self.session_token)
-            public_auth = {"/api/auth/me", "/api/auth/config", "/api/auth/link", "/api/auth/verify"}
+            public_auth = {"/api/auth/me", "/api/auth/config", "/api/auth/link", "/api/auth/verify", "/api/auth/code"}
             if path not in public_auth and not path.startswith("/api/employers/") and not self.user:
                 return self.send(401, {"error": "Sign in to continue."})
         for meth, pattern, fn in ROUTES:
@@ -2382,9 +2148,6 @@ class Handler(BaseHTTPRequestHandler):
                     result = fn(self, mt)
                 except KeyError:
                     return self.send(404, {"error": "Not found."})
-                except (facts.FactsUnavailable, owner.OwnerProfileMissing) as error:
-                    # Server set-up problems for the owner tools: say so instead of crashing the request
-                    return self.send(503, {"error": str(error)})
                 if isinstance(result, tuple) and len(result) == 2 and isinstance(result[0], int):
                     return self.send(*result)
                 if isinstance(result, tuple) and len(result) == 4:     # (status, bytes, content-type, headers)
@@ -2428,21 +2191,9 @@ class Handler(BaseHTTPRequestHandler):
         self.dispatch("POST")
 
 
-def merged_roles():
-    """site/redirects.json from the cv repo (data only): {old slug: new slug} for merged roles."""
-    try:
-        data = json.loads(config.REDIRECTS_FILE.read_text(encoding="utf-8"))
-    except (OSError, json.JSONDecodeError):
-        return {}
-    return {k: v for k, v in data.items() if not k.startswith("_") and isinstance(v, str)}
-
-
 def unrelated_jobs():
-    """Stored jobs that nobody can see: in no field, and not one of the administrator's own
-    personal jobs (those stay, visible only to the administrator)."""
-    return [job for job in db.jobs_with_applications()
-            if not scraper.relevant_fields(job)
-            and not (job["user_id"] == SHARED_DATA_OWNER and is_personal(job))]
+    """Stored jobs that nobody can see: in no career field."""
+    return [job for job in db.jobs_with_applications() if not scraper.relevant_fields(job)]
 
 
 def prune_unrelated_jobs(apply=False):
@@ -2481,10 +2232,11 @@ def create_invitations(count, days):
 
 
 def delete_member_accounts(apply=False):
-    """End of the pilot: every account except the administrator's, with everything personal in it.
-    Without apply it only counts them (a dry run). Returns the number of accounts."""
+    """End of the pilot: every member account (not the administrators, not the system account), with
+    everything personal in it. Without apply it only counts them (a dry run). Returns the number of accounts."""
     with db.connect() as conn:
-        ids = [row["id"] for row in conn.execute("SELECT id FROM users WHERE id != ?", (SHARED_DATA_OWNER,))]
+        ids = [row["id"] for row in conn.execute("SELECT id FROM users WHERE id != ? AND is_admin = 0",
+                                                 (SHARED_DATA_OWNER,))]
     if apply:
         for user_id in ids:
             db.delete_user(user_id)
@@ -2499,14 +2251,9 @@ def _option(name, default):
 def main():
     db.init()
     if "--provision-admin" in sys.argv:
-        email = _option("--provision-admin", "") or input("Administrator email: ")
-        try:
-            user = db.provision_admin(email)
-        except ValueError as error:
-            print(error, file=sys.stderr)
-            raise SystemExit(1)
-        print(f"Administrator account ready for {user['email']}. Sign in with a link sent to that address.")
-        return
+        print("Administrators are created with scripts/create_admin.py (it asks for the email address and sets up "
+              "the authenticator code).", file=sys.stderr)
+        raise SystemExit(2)
     if "--create-invitations" in sys.argv:
         codes, expires = create_invitations(int(_option("--create-invitations", "1")), int(_option("--days", "7")))
         print(f"{len(codes)} single-use invitation codes, valid until {expires:%Y-%m-%d %H:%M} UTC:")
@@ -2526,18 +2273,6 @@ def main():
         return
     if "--check-jobs" in sys.argv:          # run by deploy/systemd/jobdesk-jobs.timer
         raise SystemExit(scheduled_job_check())
-    imported_cvs = cv_import.import_admin_cv_repo()
-    if imported_cvs:
-        print(f"Imported {imported_cvs} existing CVs to the administrator account.")
-    moved = db.rename_roles(merged_roles(), SHARED_DATA_OWNER)
-    if moved:
-        print(f"Moved {moved} tracker entr{'y' if moved == 1 else 'ies'} from merged CVs to the CV that absorbed them.")
-    try:
-        _, warning = facts.load()
-    except facts.FactsUnavailable as error:
-        warning = f"{error} The owner tools (prompt, prep, insights) answer 503 until it is fixed."
-    if warning:
-        print("Warning:", warning)
     requeued = db.requeue_interrupted_tasks()
     if requeued:
         print(f"Queued {requeued} background task(s) again that a restart interrupted.")
@@ -2545,7 +2280,7 @@ def main():
     tasks.start_worker()
     server = ThreadingHTTPServer((config.HOST, config.PORT), Handler)
     url = f"http://localhost:{config.PORT}"
-    print(f"JobDesk running at {url} (CV repository: {config.CV_REPO}). Press Ctrl+C to stop.")
+    print(f"JobDesk running at {url}. Press Ctrl+C to stop.")
     if "--no-browser" not in sys.argv:
         threading.Timer(0.5, webbrowser.open, [url]).start()
     try:

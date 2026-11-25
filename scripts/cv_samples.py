@@ -3,8 +3,8 @@
 
     python3 scripts/cv_samples.py OUTDIR        # PDFs, page images (pdftoppm) and extracted text (pdftotext)
 
-Run it in a container with TeX Live (see AGENTS.md). Compare the page images with the CV repository's output
-when the layout changes. All people and employers here are invented.
+Run it in a container with TeX Live (see AGENTS.md). Compare the page images before and after a layout change.
+All people and employers here are invented.
 """
 
 import shutil

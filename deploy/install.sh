@@ -6,24 +6,25 @@
 #
 # Layout on the server (all owned by the "jobdesk" system user, except the code):
 #   /srv/jobdesk/app      this repo, copied by deploy.sh (no git, no GitHub key on the server)
-#   /srv/jobdesk/cv       clone of the public cv repo, pulled every 10 minutes
 #   /srv/jobdesk/data     jobdesk.db (mode 700)
 #   /srv/jobdesk/backups  one copy of the database per day, 14 days kept (mode 700)
 #
 # Caddy serves HTTPS and passes requests to JobDesk on 127.0.0.1:8765. Accounts are managed by
-# JobDesk; the first administrator is provisioned after the database has been uploaded.
+# JobDesk; administrators are created on the server with scripts/create_admin.py.
 set -euo pipefail
 
 ROOT=/srv/jobdesk
 APP=$ROOT/app
-# The CV repository to clone on first set-up, e.g. https://github.com/<you>/cv.git
-# (deploy.sh passes it on from your Mac's environment).
-CV_URL=${JOBDESK_CV_GIT_URL:-}
 
 install_units() {
+  # Older installs pulled a CV repository every 10 minutes; that timer is gone
+  if [ -f /etc/systemd/system/jobdesk-pull.timer ]; then
+    systemctl disable --now jobdesk-pull.timer >/dev/null 2>&1 || true
+    rm -f /etc/systemd/system/jobdesk-pull.timer /etc/systemd/system/jobdesk-pull.service
+  fi
   install -m 644 "$APP"/deploy/systemd/*.service "$APP"/deploy/systemd/*.timer /etc/systemd/system/
   systemctl daemon-reload
-  systemctl enable --now jobdesk.service jobdesk-pull.timer jobdesk-backup.timer jobdesk-jobs.timer
+  systemctl enable --now jobdesk.service jobdesk-backup.timer jobdesk-jobs.timer
   systemctl restart jobdesk.service
 }
 
@@ -108,15 +109,6 @@ if command -v netfilter-persistent >/dev/null; then netfilter-persistent save >/
 echo "== User and folders"
 id jobdesk >/dev/null 2>&1 || useradd --system --home-dir "$ROOT" --shell /usr/sbin/nologin jobdesk
 install -d -o jobdesk -g jobdesk -m 700 "$ROOT/data" "$ROOT/backups"
-if [ ! -d "$ROOT/cv/.git" ]; then
-  if [ -z "$CV_URL" ]; then
-    echo "Set JOBDESK_CV_GIT_URL to the CV repository to clone, e.g." >&2
-    echo "  JOBDESK_CV_GIT_URL=https://github.com/<you>/cv.git deploy/deploy.sh <ssh-host> --setup" >&2
-    exit 1
-  fi
-  install -d -o jobdesk -g jobdesk -m 755 "$ROOT/cv"
-  sudo -u jobdesk git clone -q "$CV_URL" "$ROOT/cv"
-fi
 
 echo "== HTTPS and account login"
 configure_caddy
@@ -127,4 +119,5 @@ systemctl reload-or-restart caddy
 
 echo
 echo "JobDesk: https://$DOMAIN"
-echo "Copy your data and set the administrator account with: deploy/upload-data.sh <ssh-host>"
+echo "Create the administrator account on the server:"
+echo "  ssh -t <ssh-host> 'sudo -u jobdesk env JOBDESK_DATA=/srv/jobdesk/data python3 /srv/jobdesk/app/scripts/create_admin.py'"

@@ -29,10 +29,7 @@ STUDY_LIMIT = 8       # suggestions shown per role type
 
 
 def role_type(job, role_types=None):
-    """The role type for one job: personal (administrator-only) jobs keep their category."""
-    if job.get("personal"):
-        category = job.get("category") or "Other"
-        return {"id": "personal-" + re.sub(r"\W+", "-", category.lower()), "en": category, "fi": category}
+    """The role type for one job, from its title."""
     title = job.get("title") or ""
     return next((rt for rt in (role_types or ROLE_TYPES) if rt["regex"].search(title)), OTHER)
 
@@ -72,7 +69,6 @@ def analyse(jobs, cvs, profiles=None):
     for job in jobs:
         rt = role_type(job, role_types)
         group = groups.setdefault(rt["id"], {"id": rt["id"], "label": rt["en"], "label_fi": rt["fi"],
-                                             "personal": rt["id"].startswith("personal-"),
                                              "jobs": 0, "with_ad_text": 0, "internships": 0,
                                              "counts": {}, "examples": [], "title_words": {}})
         group["jobs"] += 1
@@ -106,13 +102,12 @@ def analyse(jobs, cvs, profiles=None):
             heading = f"{cv.get('title') or ''} {content.get('target_role') or ''}"
             return (len(cv_skills[cv["id"]] & wanted),
                     sum(title_words.get(word, 0) for word in _title_stems(heading)),
-                    not group["personal"] and any(core_fields.is_relevant({"title": heading}, p)
-                                                  for p in profiles),
+                    any(core_fields.is_relevant({"title": heading}, p) for p in profiles),
                     -cv["id"])
         best = max(cvs, key=closeness, default=None)
         group["closest_cv"] = {"id": best["id"], "title": best["title"]} if best else None
         result.append(group)
-    result.sort(key=lambda g: (g["personal"], -g["jobs"], g["label"]))
+    result.sort(key=lambda g: (-g["jobs"], g["label"]))
     return {"role_types": result, "cv_count": len(cvs), "total_jobs": len(jobs),
             "jobs_with_ad_text": sum(1 for job in jobs if job.get("ad_text"))}
 

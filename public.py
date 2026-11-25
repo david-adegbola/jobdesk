@@ -112,8 +112,6 @@ def is_public(job, include_closed=False):
         return False
     if job.get("listing_status") == "expired" and not include_closed:
         return False
-    if job.get("source") == "Personal" or job.get("category") in scraper.PERSONAL_CATEGORIES:
-        return False
     if job.get("source") in PUBLIC_EXTRA_SOURCES:
         return True
     source = scraper.SOURCE_BY_NAME.get(job.get("source") or "")

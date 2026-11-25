@@ -225,7 +225,7 @@ def render_tex(cv):
         url = _url(address if sep else link)
         text = tex(label.strip() if sep else link)
         links.append(rf"\href{{{url}}}{{{text}}}" if url else tex(link))
-    if links:                                       # one row, as in the CV repository's layout
+    if links:                                       # all links on one row
         contact.append(rf"\cvrow{{{words['links']}}}{{" + r" \,---\, ".join(links) + "}")
     if contact:
         lines += [r"\begin{cvrows}", *contact, r"\end{cvrows}"]

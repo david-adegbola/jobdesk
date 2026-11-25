@@ -3,9 +3,8 @@ import unittest
 import skills
 
 
-def job(title, ad_text="", personal=False, category="Forestry", job_id=1):
-    return {"id": job_id, "title": title, "ad_text": ad_text, "url": "", "personal": personal,
-            "category": category}
+def job(title, ad_text="", category="Forestry", job_id=1):
+    return {"id": job_id, "title": title, "ad_text": ad_text, "url": "", "category": category}
 
 
 CV = {"id": 7, "title": "Forestry CV", "language": "en",
@@ -48,13 +47,13 @@ class SkillsTests(unittest.TestCase):
         finnish = skills.draft_cv(role, [CV], study, language="fi")
         self.assertTrue(finnish["content"]["skills"].endswith("Haluan oppia: Kaukokartoitus ja laserkeilaus, Python"))
 
-    def test_personal_jobs_keep_their_category_and_sort_last(self):
-        jobs = [job("Asentaja", "Hitsaus ja trukkikortti", personal=True, category="Industrial", job_id=1),
-                job("Asentaja", "Hitsaus", personal=True, category="Industrial", job_id=2),
-                job("Metsuri", "Moottorisaha", job_id=3)]
+    def test_role_types_come_from_titles_and_sort_by_number_of_jobs(self):
+        jobs = [job("Metsuri", "Moottorisaha ja raivaussaha", job_id=1),
+                job("Metsuri", "Moottorisaha", job_id=2),
+                job("Asentaja", "Hitsaus", category="Industrial", job_id=3)]
         result = skills.analyse(jobs, [])
-        self.assertEqual([r["id"] for r in result["role_types"]], ["field_work", "personal-industrial"])
-        self.assertEqual(result["role_types"][1]["study"][0]["id"], "welding")
+        self.assertEqual([r["id"] for r in result["role_types"]], ["field_work", "other"])
+        self.assertNotIn("personal", result["role_types"][0])
         self.assertIsNone(result["role_types"][0]["closest_cv"])
         self.assertEqual(skills.draft_cv(result["role_types"][0], [], [])["content"],
                          {"target_role": "Forest & field work"})

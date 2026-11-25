@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 CV = {
     "full_name": "Alex Example", "email": "alex@example.test", "phone": "+358 00 000 0000",
-    "location": "Joensuu", "links": "GitHub: https://github.com/alex", "target_role": "Forest trainee",
+    "location": "Example Town", "links": "GitHub: https://github.com/alex", "target_role": "Forest trainee",
     "summary": "Forestry student interested in field research.\n\nI like careful outdoor work.",
     "education": "2024--present: BSc, Forest Sciences, Example University",
     "experience": ("May 2025--Aug 2025 — Field Assistant — Example Forest Research\n"
@@ -57,7 +57,7 @@ class CvFactsTests(unittest.TestCase):
                                        "Measured 40 sample plots with a relascope.")
         self.assertEqual(result["learning"], ["drones", "remote sensing"])
         everything = cv_facts.as_text(result["facts"])
-        for private in ("Alex Example", "alex@example.test", "+358", "github.com", "Joensuu", "Forest trainee"):
+        for private in ("Alex Example", "alex@example.test", "+358", "github.com", "Example Town", "Forest trainee"):
             self.assertNotIn(private, everything)
         self.assertNotIn("Tags", everything)
 

@@ -1,33 +1,23 @@
 """Explainable job matching and blocker detection.
 
-Match: each role's keywords come from its public job.md (Role, Job type) and its CVs (Skills rows
-and tags). Score = (matched keywords + 3 x those also in the job title) / min(keywords, 10) for a title, or
+Match: each of a member's CVs is a "role" whose keywords come from the CV itself (server.cv_roles).
+Score = (matched keywords + 3 x those also in the job title) / min(keywords, 10) for a title, or
 / min(keywords, 25) once the full ad is read (a long ad would otherwise give every role 100), capped at 100.
 Ties go to the role that matches the title, then to the one with more matched words. Matching allows
 Finnish case endings and compounds (word_matches). The matched words are shown, so every score can be checked by eye.
 
-Blockers: things an ad asks for that the administrator doesn't have, from the "Not held" and
-"NOT confirmed" lists in CV-RULES.md (via facts.json), plus some the ads often ask for, such as a C
-licence and fluent Finnish.
-
-Public CV links (employer_link, pdf_links) come from the owner profile (owner.py); without one they
-are empty.
+Blockers: requirements an ad states that a given list of facts says the person lacks ("not_held",
+"not_confirmed"), plus some the ads often ask for, such as a C licence and fluent Finnish.
 """
 
 import re
 
-import owner
-from config import ROLES_DIR
 # The word helpers live in core/text.py (shared with the Flask app); re-exported here so
 # match.tokens, match.stem, match.word_matches and the word lists keep working everywhere.
 from core.text import (BOILERPLATE, COMPOUND_MIN, STOP_STEMS, STOPWORDS, WORD,  # noqa: F401
                        KeywordIndex, WordIndex, stem, tokens, word_matches)
 
-# Skills-section labels whose rows are not job skills
-SKIP_LABELS = re.compile(r"kielet|languages|sijainti|location|puhelin|phone|sähköposti|email|links|"
-                         r"availability|saatavuus|\d{4}", re.I)
-
-# label -> (facts key or None, regex). A blocker only counts if the fact says the administrator lacks it.
+# label -> (facts key or None, regex). A blocker only counts if the facts say the person lacks it.
 BLOCKERS = [
     ("welding", "welding", r"hitsa|welding|welder"),
     ("welding certificate", "welding certificates", r"hitsauspätevyy|hitsaussertifik|welding certif"),
@@ -61,80 +51,6 @@ BLOCKERS = [
 
 FULL_AD_WORDS = 60   # fewer words than this = a title or short listing, so the smaller cap is used
 TITLE_WEIGHT = 3   # a skill word that matches the job title is the strongest sign of the right CV
-
-
-LEARN_LABELS = re.compile(r"haluan oppia|want to learn", re.I)
-
-
-def _learn_words(tex):
-    """Words from the "want to learn" rows: they help find the closest CV, but they aren't facts."""
-    words = set()
-    for label, value in re.findall(r"\\cvline(?:\[[^\]]*\])?\{([^}]*)\}\{([^}]*)\}", tex):
-        if LEARN_LABELS.search(label):
-            words |= set(tokens(re.sub(r"\\[a-z]+", " ", value)))
-    return words
-
-
-def _tex_keywords(tex, facts_only=False):
-    words = []
-    for label, value in re.findall(r"\\cvline(?:\[[^\]]*\])?\{([^}]*)\}\{([^}]*)\}", tex):
-        if facts_only and LEARN_LABELS.search(label):
-            continue
-        if not SKIP_LABELS.search(label) and "\\href" not in value:
-            words += tokens(re.sub(r"\\[a-z]+", " ", value))
-    for tags in re.findall(r"\\sotagrow\{([^}]*)\}", tex):
-        words += tokens(tags.replace("-", " ").replace(",", " "))
-    return words
-
-
-# Each role's language, from the "- **Language:** ..." line in its job.md (cv repo, CV-RULES.md section 1).
-# Same rules as the cv repo's site/language.py; read as data here, never run.
-LANGUAGE_ORDER = {"fi-first": ["fi", "en"], "en-first": ["en", "fi"], "en-only": ["en"]}
-LANGUAGE_DEFAULT = "fi-first"
-LANGUAGE_FIELD = re.compile(r"^\W*language\W*:\W*([a-z]+-[a-z]+)", re.I | re.M)
-COMBINED_LABEL = {"fi-first": "FI + EN", "en-first": "EN + FI", "en-only": "EN (to send)"}
-
-
-def language_of(job_md_text):
-    m = LANGUAGE_FIELD.search(job_md_text)
-    value = m.group(1).lower() if m else LANGUAGE_DEFAULT
-    return value if value in LANGUAGE_ORDER else LANGUAGE_DEFAULT
-
-
-def load_roles():
-    """Every roles/<slug>/ with its title and keyword list."""
-    roles = []
-    for d in sorted(ROLES_DIR.iterdir()):
-        job_md = d / "job.md"
-        if not job_md.exists():
-            continue
-        md = job_md.read_text(encoding="utf-8")
-        title = (re.search(r"^# (.+)$", md, re.M) or [None, d.name])[1].strip()
-        words = []
-        for field in ("Role", "Job type"):
-            m = re.search(rf"^- \*\*{field}:\*\* (.+)$", md, re.M)
-            if m:
-                words += tokens(m.group(1))
-        learn, facts = set(), set(words)
-        for tex in sorted(d.glob("cv-*.tex")):
-            words += _tex_keywords(tex.read_text(encoding="utf-8"))
-            learn |= _learn_words(tex.read_text(encoding="utf-8"))
-            facts |= set(_tex_keywords(tex.read_text(encoding="utf-8"), facts_only=True))
-        keywords = {}
-        for w in words:
-            if len(w) > 2 and w not in STOPWORDS and not w.isdigit() and stem(w) not in STOP_STEMS:
-                keywords.setdefault(stem(w), w)
-        language = language_of(md)
-        # the languages the cv repo builds for this role, main version first
-        langs = [lang for lang in LANGUAGE_ORDER[language] if (d / f"cv-{lang}.tex").exists()]
-        footers = {}
-        for lang in langs:
-            m = re.search(r"\\cvrole\{([^}]*)\}", (d / f"cv-{lang}.tex").read_text(encoding="utf-8"))
-            if m:
-                footers[lang] = m.group(1).strip()
-        roles.append({"slug": d.name, "title": title, "keywords": keywords, "language": language, "langs": langs,
-                      "footers": footers, "learn": learn - facts})   # words only on the want-to-learn rows
-    return roles
 
 
 def match(text, roles, title=""):
@@ -171,26 +87,3 @@ def blockers(text, facts):
         if re.search(pattern, t):
             found.append(label)
     return found
-
-
-def _public_base():
-    return owner.get("public_cv_base").rstrip("/")
-
-
-def employer_link(slug):
-    """The public page for one role's CV, or '' when no owner profile sets public_cv_base."""
-    base = _public_base()
-    return f"{base}/r/{slug}/" if base else ""
-
-
-def pdf_links(role):
-    """The file to send first (combined, main language first; for en-only the English CV), then each language.
-    Empty when no owner profile sets public_cv_base."""
-    if not _public_base():
-        return {}
-    base = f"{_public_base()}/{owner.get('pdf_prefix')}{role['slug']}"
-    links = {}
-    if role["langs"] == LANGUAGE_ORDER[role["language"]]:      # every file the setting needs exists
-        links["combined"] = f"{base}.pdf"
-    links.update({lang: f"{base}-{lang}.pdf" for lang in role["langs"]})
-    return links

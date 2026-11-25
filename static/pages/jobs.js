@@ -199,7 +199,6 @@ async function renderJobs(main, query, mode) {
           ? "The ads you saved or added, and where each application stands. Only you see them."
           : `Shared Finland-wide ads in ${fieldNames.join(", ") || "your fields"}. Change your fields under Profile. Save one to move it to your jobs.`)),
       h("div", { class: "page-head-side" }, status)),
-    state.user.is_admin && mode === "discover" ? h("p", { class: "muted small" }, "Administrator view: jobs tagged “Only you” (industrial, construction, warehouse and IT) come from your own searches and are never shown to members.") : "",
     mode === "mine" ? addCard(state, load, prefill) : "",
     checkBtn || classifyBtn ? h("div", { class: "row" }, checkBtn || "", classifyBtn || "", classifyStatus) : "",
     summary, listArea);
@@ -420,7 +419,7 @@ async function renderJobs(main, query, mode) {
           h("p", { class: "job-meta muted" }, ...meta.flatMap((m, i) => i ? [" · ", m] : [m])),
           h("p", { class: "job-tags" },
             j.is_new ? h("span", { class: "tag new" }, "New") : "",
-            j.personal || j.private ? h("span", { class: "tag" }, "Only you") : "",
+            j.private ? h("span", { class: "tag" }, "Only you") : "",
             j.category ? h("span", { class: "tag" }, j.category) : "",
             words.length ? h("span", { class: "tag strength", title: j.match.slug ? `Matched with ${j.match.slug}` : "" }, `✓ ${words.join(", ")}`) : "",
             fin.tag),
