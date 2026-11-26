@@ -174,8 +174,14 @@ def _pattern(template):
     return re.compile(f"^{regex}$", re.S)
 
 
+def _ends(template):
+    """The fixed text before the first {value} and after the last one: a cheap test before the full pattern."""
+    parts = re.split(r"\{\w+\}", template)
+    return parts[0], parts[-1]
+
+
 _EXACT = {template: code for code, template in CATALOGUE if template and "{" not in template}
-_PATTERNS = [(code, _pattern(template)) for code, template in CATALOGUE if "{" in template]
+_PATTERNS = [(code, _ends(template), _pattern(template)) for code, template in CATALOGUE if "{" in template]
 
 
 def _value(text):
@@ -189,7 +195,9 @@ def identify(message):
     message = (message or "").strip()
     if message in _EXACT:
         return _EXACT[message], {}
-    for code, pattern in _PATTERNS:
+    for code, (start, end), pattern in _PATTERNS:
+        if not (message.startswith(start) and message.endswith(end)):
+            continue
         m = pattern.match(message)
         if m:
             return code, {k: _value(v) for k, v in m.groupdict().items()}
