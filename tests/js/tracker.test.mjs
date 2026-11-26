@@ -10,7 +10,7 @@ test("deadline chips: red within three days, grey once closed", () => {
   assert.deepEqual(M.deadlineChip({ days_left: -2, deadline: "2026-11-15" }), { kind: "closed", text: "Closed" });
   assert.equal(M.deadlineChip({ days_left: 0 }).kind, "soon");
   assert.equal(M.deadlineChip({ days_left: 3 }).kind, "soon");
-  assert.deepEqual(M.deadlineChip({ days_left: 20, deadline: "2026-12-15" }), { kind: "normal", text: "Closes 15.12." });
+  assert.deepEqual(M.deadlineChip({ days_left: 20, deadline: "2026-12-15" }), { kind: "normal", text: "Closes 15 December" });
 });
 
 test("employer and place are separate; a posting that also names places abroad says so", () => {

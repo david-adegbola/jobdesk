@@ -1,5 +1,7 @@
-// Names for the job details stored as codes (core/jobmeta.py). English and Finnish; the pages use English
-// for now, and the Finnish names are ready for the language switch.
+// Names for the job details stored as codes (core/jobmeta.py), in English and Finnish. label() picks the
+// interface language's name unless asked for one (0 = English, 1 = Finnish).
+import { formatNumber, langIndex, t } from "./i18n.js";
+
 export const LABELS = {
   level: {
     thesis: ["Thesis", "Opinnäytetyö"],
@@ -47,14 +49,15 @@ export const LABELS = {
   },
 };
 
-export const label = (group, code, lang = 0) => (LABELS[group]?.[code] || [code, code])[lang];
+export const label = (group, code, lang = langIndex()) => (LABELS[group]?.[code] || [code, code])[lang];
 
-const euro = new Intl.NumberFormat("en-GB", { maximumFractionDigits: 2 });
+// [code, name] pairs of one group, in the interface language
+export const pairs = group => Object.entries(LABELS[group]).map(([code, names]) => [code, names[langIndex()]]);
 
-// "€2,800–3,200 / month", or "" when the ad gives no pay
+// "€2,800–3,200 / month" / "2 800–3 200 € / kk", or "" when the ad gives no pay
 export function salaryText(job) {
   if (job.salary_min == null) return "";
-  const range = job.salary_max && job.salary_max !== job.salary_min
-    ? `€${euro.format(job.salary_min)}–${euro.format(job.salary_max)}` : `€${euro.format(job.salary_min)}`;
-  return `${range} ${label("period", job.salary_period)}`.trim();
+  const n = v => formatNumber(v, { maximumFractionDigits: 2 });
+  const range = job.salary_max && job.salary_max !== job.salary_min ? `${n(job.salary_min)}–${n(job.salary_max)}` : n(job.salary_min);
+  return `${t("money.euros", { amount: range })} ${label("period", job.salary_period)}`.trim();
 }

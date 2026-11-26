@@ -1,10 +1,13 @@
 // "Show in English": machine-translates Finnish and Swedish titles and summaries on this device with
 // the browser's built-in Translator API (desktop Chrome 138+ / Edge 148+). Nothing is sent to a server.
 // Pages mark translatable text with sourceAttrs(item); translateWithin(root) swaps it in place and back.
+// This is about the ads' own text, not the interface language (i18n.js): it always translates into English.
 import { h, store } from "./core.js";
+import { t } from "./i18n.js";
 
 const KEY = "show-in";                          // "en" or "" (original), remembered in this browser
-const NAMES = { fi: "Finnish", sv: "Swedish" };
+const NAMES = { fi: "fi", sv: "sv" };           // language codes that can be translated; names via t("lang.<code>")
+const langName = code => t(`lang.${code}`);
 const translators = {};                         // source language -> Promise<Translator>
 const cache = new Map();                        // "fi\ntext" -> English, kept while the app is open
 
@@ -30,19 +33,19 @@ async function translatorFor(lang, report, gesture) {
   const options = { sourceLanguage: lang, targetLanguage: "en" };
   const availability = await Translator.availability(options);
   if (availability === "unavailable") {
-    report(`This device can't translate ${NAMES[lang]} to English; showing the original text.`);
+    report(t("translate.unavailable", { language: langName(lang) }));
     return null;
   }
   // Downloading a language pack needs a click; on page load only an installed model is used
   if (availability !== "available" && !gesture) {
-    report(`Choose English again to download the ${NAMES[lang]} → English language pack (once per browser).`);
+    report(t("translate.needsClick", { language: langName(lang) }));
     return null;
   }
   translators[lang] = Translator.create({
     ...options,
     monitor(m) {
       m.addEventListener("downloadprogress", e =>
-        report(`Downloading the ${NAMES[lang]} → English language pack: ${Math.round(e.loaded * 100)}%`));
+        report(t("translate.downloading", { language: langName(lang), percent: Math.round(e.loaded * 100) })));
     },
   });
   try { return await translators[lang]; }
@@ -77,7 +80,7 @@ export async function translateWithin(root, report = () => {}, gesture = false) 
 async function translateAll(els, langs, report, gesture) {
   // Start every language's download inside the click, before any of them finishes
   const ready = await Promise.all(langs.map(lang => translatorFor(lang, report, gesture).catch(error => {
-    report(`Translation isn't available: ${error.message}`);
+    report(t("translate.notAvailable", { error: error.message }));
     return null;
   })));
   let done = 0;
@@ -94,20 +97,18 @@ async function translateAll(els, langs, report, gesture) {
       const key = `${lang}\n${original}`;
       if (!cache.has(key)) {
         cache.set(key, await translator.translate(original));
-        if (pending > 20 && ++fresh % 20 === 0) report(`Translating… ${fresh} of ${pending}`);
+        if (pending > 20 && ++fresh % 20 === 0) report(t("translate.progress", { done: fresh, total: pending }));
       }
       if (!showEnglish()) return;
       if (!el.isConnected || el.dataset.original != null) continue;
       el.dataset.original = original;
       el.textContent = cache.get(key);
       el.lang = "en";
-      el.title = `Machine-translated from ${NAMES[lang]}. Original: ${original}`;
+      el.title = t("translate.tooltip", { language: langName(lang), original });
       done++;
     }
   }
-  if (ready.some(Boolean)) report(done || els.length
-    ? "Finnish and Swedish text is machine-translated on this device and may contain mistakes. Hover a title, or switch to Original, to see the original."
-    : "");
+  if (ready.some(Boolean)) report(done || els.length ? t("translate.note") : "");
 }
 
 // The Original / English switch. getRoot() returns the element whose text is translated.
@@ -115,18 +116,17 @@ export function translateSwitch(getRoot) {
   const note = h("span", { class: "muted small", role: "status" });
   const report = text => { note.textContent = text; };
   const apply = gesture => translateWithin(getRoot(), report, gesture)
-    .catch(error => report(`Translation failed: ${error.message}`));
+    .catch(error => report(t("translate.failed", { error: error.message })));
   const name = "show-in-" + Math.random().toString(36).slice(2);
   const choice = (value, label) => h("label", null,
     h("input", { type: "radio", name, value, checked: (showEnglish() ? "en" : "") === value,
       disabled: value === "en" && !supported(),
       onchange: () => { store(KEY, value); apply(true); } }),
     h("span", null, label));
-  if (!supported()) report("Automatic translation needs Chrome or Edge on a computer. " +
-    "In this browser, its own Translate page option can translate the Finnish text.");
+  if (!supported()) report(t("translate.unsupported"));
   const element = h("div", { class: "row translate-switch" },
-    h("fieldset", { class: "segmented" }, h("legend", { class: "small" }, "Show text in"),
-      choice("", "Original"), choice("en", "English")),
+    h("fieldset", { class: "segmented" }, h("legend", { class: "small" }, t("translate.legend")),
+      choice("", t("translate.original")), choice("en", t("translate.english"))),
     note);
   return { element, apply: () => apply(false) };
 }

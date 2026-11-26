@@ -1,9 +1,24 @@
 // Jobpult front end core: a small hash router and shared page helpers.
 import { createCache, createNavigator } from "./nav.js";
+import { h } from "./dom.js";
+import { has, lang, onLanguageChange, setLanguage, t } from "./i18n.js";
+import { compactToggles, placeToggles } from "./prefs-ui.js";
+import { store } from "./storage.js";
+import { currentTheme, onThemeChange, setTheme } from "./theme.js";
+
+export { h } from "./dom.js";
+export { store } from "./storage.js";
 
 const navigation = createNavigator();
 const cache = createCache();
 let pageSignal = null;          // aborts the current page's reads when the member moves to another page
+
+// A server error in the interface language: the server sends a stable code (messages.py) and the English
+// text; a code we have words for is shown in the current language, anything else in English.
+export function errorText(data, status) {
+  if (data?.code && data.code !== "unknown" && has(`errors.${data.code}`)) return t(`errors.${data.code}`, data.vars || {});
+  return data?.error || data?.message || t("errors.requestFailed", { status });
+}
 
 // GET reads belong to the page that made them (they stop when it's left); the list endpoints pages load on
 // arrival come from a 20-second cache. Anything else (a save, a delete) is never aborted and empties the cache.
@@ -16,13 +31,13 @@ export async function api(path, options = {}) {
   }
   if (!isRead) cache.clear();
   const { fresh, ...rest } = options;
-  const opts = { ...rest, headers: { "Content-Type": "application/json", ...(options.headers || {}) } };
+  const opts = { ...rest, headers: { "Content-Type": "application/json", "Accept-Language": lang(), ...(options.headers || {}) } };
   if (isRead && !opts.signal && pageSignal) opts.signal = pageSignal;
   if (opts.body && typeof opts.body !== "string") opts.body = JSON.stringify(opts.body);
   const res = await fetch(path, opts);
   let data;
   try { data = await res.json(); }
-  catch { throw new Error(`Unexpected response from server (${res.status}).`); }
+  catch { throw new Error(t("errors.unexpected", { status: res.status })); }
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith("/api/auth/")) {
       currentUser = null;
@@ -30,27 +45,14 @@ export async function api(path, options = {}) {
       mountNav();
       renderLogin(document.getElementById("page"));
     }
-    throw new Error(data.error || `Request failed (${res.status})`);
+    const error = new Error(errorText(data, res.status));
+    error.code = data.code || "";
+    throw error;
   }
   if (isRead && cache.cacheable(path)) cache.set(path, data);
   if (!isRead) cache.clear();          // again after the change, in case a read finished in between
   return data;
 }
-
-export function h(tag, attrs, ...children) {
-  const el = document.createElement(tag);
-  for (const [k, v] of Object.entries(attrs || {})) {
-    if (v == null || v === false) continue;
-    if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
-    else if (k === "value") el.value = v;
-    else if (k === "checked") el.checked = !!v;
-    else el.setAttribute(k, v === true ? "" : v);
-  }
-  for (const c of children.flat()) if (c != null && c !== false) el.append(c instanceof Node ? c : String(c));
-  return el;
-}
-
-export { store } from "./storage.js";
 
 export function message(text, isError) {
   return h("p", { class: "msg" + (isError ? " err" : ""), role: isError ? "alert" : "status" }, text);
@@ -60,6 +62,7 @@ export const today = () => new Date().toISOString().slice(0, 10);
 
 const pages = [];
 export function register(page) { pages.push(page); }
+export const pageTitle = page => t(`page.${page.id}`);
 
 let state = null;
 let currentUser = null;
@@ -68,9 +71,53 @@ export async function getState(refresh) {
   return state;
 }
 
+// ---------------------------------------------------------------- language and theme on the account
+
+// Signed in: the account's saved choice wins over this browser's once it is known. A choice made in this
+// browser before the account had one is saved to the account, so it follows the member.
+function adoptAccountPreferences(user) {
+  if (!user) return;
+  const saved = {};
+  if (user.language) { if (user.language !== lang()) setLanguage(user.language, { local: true }); }
+  else if (store("language")) saved.language = lang();
+  if (user.theme) { if (user.theme !== currentTheme()) setTheme(user.theme, { local: true }); }
+  else if (store("theme")) saved.theme = currentTheme();
+  if (Object.keys(saved).length) api("/api/account/display", { method: "POST", body: saved }).catch(() => {});
+}
+
+onThemeChange((theme, { local }) => {
+  if (currentUser && !local) api("/api/account/display", { method: "POST", body: { theme } }).catch(() => {});
+  if (!currentUser) {                           // the signed-out theme button shows the other icon now
+    for (const old of document.querySelectorAll(".public-prefs")) placeToggles(old);
+  }
+});
+let ready = false;          // false while starting or signing in: the first draw already uses the new language
+onLanguageChange((language, { local }) => {
+  if (currentUser && !local) api("/api/account/display", { method: "POST", body: { language } }).catch(() => {});
+  if (ready) rerender();
+});
+
+// Draw the current page again in the new language, where the member was: same address (open drawers and
+// filters live there), same scroll position, focus back on the control they used.
+async function rerender() {
+  const y = window.scrollY;
+  const active = document.activeElement;
+  const focusKey = active?.name && active.value ? `input[name="${active.name}"][value="${active.value}"]`
+    : active?.closest?.(".lang-toggle") ? `.lang-toggle button[lang="${active.getAttribute("lang")}"]` : null;
+  cache.clear();
+  state = null;
+  await mountNav();
+  await show(false);
+  window.scrollTo(0, y);
+  // the first visible match: the signed-out header's copy of the toggles is hidden on the sign-in page
+  if (focusKey) [...document.querySelectorAll(focusKey)].find(el => el.getClientRects().length)?.focus({ preventScroll: true });
+}
+
+// ---------------------------------------------------------------- signing in
+
 function renderLogin(main) {
   document.body.classList.add("login-state");
-  document.title = "Sign in · Jobpult";
+  document.title = `${t("auth.signIn.title")} · Jobpult`;
   const feedback = h("div", { "aria-live": "polite" });
   let signup = false;
   let authConfig = { open_signup: true, dev_email: false };
@@ -79,34 +126,33 @@ function renderLogin(main) {
   function draw() {
     const form = h("form", { class: "auth-form", onsubmit: async event => {
       event.preventDefault();
-      const body = Object.fromEntries(new FormData(form).entries());
+      const body = { ...Object.fromEntries(new FormData(form).entries()), language: lang() };
       const button = form.querySelector("button[type=submit]");
       button.disabled = true;
       feedback.replaceChildren();
       try {
         const result = await api("/api/auth/link", { method: "POST", body });
         form.replaceWith(h("div", null,
-          message(result.message),
-          authConfig.dev_email ? h("p", { class: "muted small" }, "Development mode: the link is in the server log, not in an email.") : "",
-          h("button", { type: "button", class: "secondary", onclick: () => draw() }, "Use another address")));
+          message(errorText(result)),
+          authConfig.dev_email ? h("p", { class: "muted small" }, t("auth.devEmail")) : "",
+          h("button", { type: "button", class: "secondary", onclick: () => draw() }, t("auth.useAnother"))));
       } catch (error) {
         feedback.replaceChildren(message(error.message, true));
         button.disabled = false;
       }
     } },
-      signup ? h("label", { class: "field" }, "Name",
+      signup ? h("label", { class: "field" }, t("auth.name"),
         h("input", { name: "name", autocomplete: "name", required: true, maxlength: 100 })) : "",
-      h("label", { class: "field" }, "Email",
+      h("label", { class: "field" }, t("auth.email"),
         h("input", { name: "email", type: "email", autocomplete: "email", required: true, maxlength: 254 })),
-      signup && !authConfig.open_signup ? h("label", { class: "field" }, "Invitation code",
+      signup && !authConfig.open_signup ? h("label", { class: "field" }, t("auth.invite"),
         h("input", { name: "invite", autocomplete: "off", required: true, maxlength: 128 })) : "",
-      h("button", { type: "submit" }, signup ? "Email me a link to create my account" : "Email me a sign-in link"));
+      h("button", { type: "submit" }, signup ? t("auth.sendCreate") : t("auth.sendSignIn")));
     card.replaceChildren(
-      h("p", { class: "eyebrow" }, "Jobs and internships for students in Finland"),
-      h("h1", null, signup ? "Create your account" : "Sign in"),
-      h("p", { class: "muted" }, signup
-        ? "Free for students at any university or university of applied sciences. No password: we email you a link."
-        : "No password needed: enter your email and we'll send you a link to sign in."),
+      compactToggles(),                 // the header is hidden on this page, so language and theme sit here
+      h("p", { class: "eyebrow" }, t("auth.eyebrow")),
+      h("h1", null, signup ? t("auth.create.title") : t("auth.signIn.title")),
+      h("p", { class: "muted" }, signup ? t("auth.create.lede") : t("auth.signIn.lede")),
       feedback, form,
       h("button", { class: "secondary auth-switch", type: "button", onclick: () => {
         signup = !signup;
@@ -114,17 +160,17 @@ function renderLogin(main) {
         draw();
         card.querySelector("input")?.focus();
       } },
-        signup ? "Already have an account? Sign in" : "New here? Create an account"),
-      h("p", { class: "muted small" }, h("a", { href: "/jobs" }, "Browse open jobs without an account"),
-        " · ", h("a", { href: "/employers.html" }, "Post a job"), " · ", h("a", { href: "/privacy" }, "Privacy")));
+        signup ? t("auth.toSignIn") : t("auth.toCreate")),
+      h("p", { class: "muted small" }, h("a", { href: "/jobs" }, t("auth.browse")),
+        " · ", h("a", { href: "/employers.html" }, t("auth.postJob")), " · ", h("a", { href: "/privacy" }, t("auth.privacy"))));
   }
   draw();
   const logo = h("span", { class: "brand" },
     h("img", { src: "/static/brand/jobpult-mark.svg", width: 48, height: 48, alt: "" }), h("span", null, "jobpult"));
   const art = h("section", { class: "login-art", "aria-label": "Jobpult" }, logo,
     h("div", { class: "login-words" },
-      h("h2", null, "Your future,", h("span", { class: "serif" }, "one desk at a time.")),
-      h("p", { class: "login-support" }, "Your applications, all at one desk.")),
+      h("h2", null, t("brand.tagline.1"), h("span", { class: "serif" }, t("brand.tagline.2"))),
+      h("p", { class: "login-support" }, t("brand.support"))),
     h("div", { class: "login-shapes", "aria-hidden": "true" }, h("span"), h("span"), h("span"), h("span")));
   main.replaceChildren(art, card);
   api("/api/auth/config").then(c => { authConfig = c; draw(); }).catch(() => {});
@@ -135,7 +181,7 @@ function renderLogin(main) {
 async function openMagicLink(main) {
   const token = new URLSearchParams(location.hash.split("?")[1] || "").get("token");
   history.replaceState(null, "", location.pathname + "#/home");     // the token never stays in the address bar
-  main.replaceChildren(h("p", { class: "muted", role: "status" }, "Signing you in…"));
+  main.replaceChildren(h("p", { class: "muted", role: "status" }, t("auth.signingIn")));
   try {
     const result = await api("/api/auth/verify", { method: "POST", body: { token } });
     if (result.needs_code) return askForCode(main, result.ticket);
@@ -150,6 +196,9 @@ async function signedIn(user) {
   currentUser = user;
   state = null;
   document.body.classList.remove("login-state");
+  ready = false;
+  adoptAccountPreferences(user);
+  ready = true;
   await mountNav();
   await show();
 }
@@ -157,7 +206,7 @@ async function signedIn(user) {
 // Administrators: after the link, the six-digit code from their authenticator app
 function askForCode(main, ticket) {
   document.body.classList.add("login-state");
-  document.title = "Enter your code · Jobpult";
+  document.title = `${t("auth.code.title")} · Jobpult`;
   const feedback = h("div", { "aria-live": "polite" });
   const input = h("input", { name: "code", id: "totp-code", inputmode: "numeric", autocomplete: "one-time-code",
     pattern: "[0-9]{6}", maxlength: 6, required: true, "aria-describedby": "totp-help" });
@@ -173,19 +222,21 @@ function askForCode(main, ticket) {
       feedback.replaceChildren(message(error.message, true));
       button.disabled = false;
       input.select();
-      if (/new link/i.test(error.message)) {          // expired, or too many wrong codes
-        form.replaceWith(h("button", { type: "button", class: "secondary", onclick: () => renderLogin(main) }, "Ask for a new link"));
+      if (["auth.code_expired", "auth.code_attempts"].includes(error.code)) {      // a new link is needed
+        form.replaceWith(h("button", { type: "button", class: "secondary", onclick: () => renderLogin(main) }, t("auth.code.newLink")));
       }
     }
   } },
-    h("label", { class: "field", for: "totp-code" }, "Six-digit code", input),
-    h("button", { type: "submit" }, "Sign in"));
+    h("label", { class: "field", for: "totp-code" }, t("auth.code.label"), input),
+    h("button", { type: "submit" }, t("auth.code.submit")));
   main.replaceChildren(h("section", { class: "auth-card" },
-    h("h1", null, "Enter your code"),
-    h("p", { class: "muted", id: "totp-help" }, "This is an administrator account. Open your authenticator app and enter the current code for Jobpult."),
+    h("h1", null, t("auth.code.title")),
+    h("p", { class: "muted", id: "totp-help" }, t("auth.code.help")),
     feedback, form));
   input.focus();
 }
+
+// ---------------------------------------------------------------- navigation
 
 // A page may name the career fields it belongs to (page.fields, e.g. ["forestry"]).
 // It is then shown only to members who chose one of those fields; other pages are shown to everyone.
@@ -202,12 +253,12 @@ const ICON = {
   cv: '<path d="M6 3h9l4 4v14H6z"/><path d="M9 12h7M9 16h5"/>',
 };
 const SECTIONS = [
-  { id: "home", title: "Home", pages: ["home"] },
-  { id: "discover", title: "Discover", pages: ["jobs"] },
-  { id: "myjobs", title: "My jobs", pages: ["myjobs", "shortlist"] },
-  { id: "applications", title: "Applications", short: "Tracker", pages: ["tracker", "prepare", "draft"] },
-  { id: "cv", title: "My CV", pages: ["cvs"] },
-  { id: "profile", title: "Profile", pages: ["account", "study"], avatar: true },
+  { id: "home", pages: ["home"] },
+  { id: "discover", pages: ["jobs"] },
+  { id: "myjobs", pages: ["myjobs", "shortlist"] },
+  { id: "applications", short: true, pages: ["tracker", "prepare", "draft"] },
+  { id: "cv", pages: ["cvs"] },
+  { id: "profile", pages: ["account", "study"], avatar: true },
 ];
 const sectionOf = id => SECTIONS.find(s => s.pages.includes(id)) || SECTIONS.find(s => s.id === "profile");
 const sectionPages = section => visiblePages().filter(p => sectionOf(p.id) === section)
@@ -226,25 +277,40 @@ function initials(user) {
   return words.slice(0, 2).map(w => w[0].toUpperCase()).join("") || "?";
 }
 
+// The static header text that isn't drawn by a page (index.html): kept in the current language
+function translateShell() {
+  document.querySelector(".skip-link")?.replaceChildren(t("shell.skip"));
+  document.querySelector('meta[name="description"]')?.setAttribute("content", t("shell.description"));
+  document.querySelector('link[rel="manifest"]')?.setAttribute("href",
+    lang() === "fi" ? "/static/manifest.fi.webmanifest" : "/static/manifest.webmanifest");
+  document.querySelector(".brand")?.setAttribute("aria-label", t("shell.home"));
+  document.getElementById("nav")?.setAttribute("aria-label", t("shell.sections"));
+  document.getElementById("subnav")?.setAttribute("aria-label", t("shell.subnav"));
+}
+
 export async function mountNav() {
   const nav = document.getElementById("nav");
   const actions = document.getElementById("top-actions");
+  translateShell();
   nav.replaceChildren();
   actions.replaceChildren();
   document.getElementById("subnav").hidden = true;
-  if (!currentUser) return;
+  if (!currentUser) {
+    actions.append(compactToggles());           // signed out: language and theme in the header
+    return;
+  }
   userFields = (await getState()).user_fields || [];
   for (const section of SECTIONS) {
     const first = sectionPages(section)[0];
     if (!first || section.avatar) continue;
-    const label = h("span", null, section.title);
-    if (section.short) label.dataset.short = section.short;
+    const label = h("span", null, t(`nav.${section.id}`));
+    if (section.short) label.dataset.short = t(`nav.${section.id}.short`);
     nav.append(h("a", { href: `#/${first.id}`, "data-section": section.id }, icon(section.id), label));
   }
-  if (visiblePages().some(p => p.id === "myjobs")) actions.append(h("a", { class: "btn accent", href: "#/myjobs" }, "+ Add a job"));
+  if (visiblePages().some(p => p.id === "myjobs")) actions.append(h("a", { class: "btn accent", href: "#/myjobs" }, t("nav.addJob")));
   const profileFirst = sectionPages(SECTIONS.find(s => s.avatar))[0];
   if (profileFirst) actions.append(h("a", { class: "avatar", href: `#/${profileFirst.id}`, "data-section": "profile",
-    "aria-label": `Profile and settings (${currentUser.name || currentUser.email || "you"})` }, initials(currentUser)));
+    "aria-label": t("nav.profile", { name: currentUser.name || currentUser.email || t("nav.you") }) }, initials(currentUser)));
 }
 
 function markCurrent(page) {
@@ -257,7 +323,7 @@ function markCurrent(page) {
   const siblings = sectionPages(section);
   subnav.hidden = siblings.length < 2;
   subnav.replaceChildren(...(siblings.length < 2 ? [] : siblings.map(p =>
-    h("a", { href: `#/${p.id}`, "aria-current": p.id === page.id ? "page" : null }, p.title))));
+    h("a", { href: `#/${p.id}`, "aria-current": p.id === page.id ? "page" : null }, pageTitle(p)))));
 }
 
 async function show(focusMain = false) {
@@ -277,9 +343,9 @@ async function show(focusMain = false) {
   const ticket = navigation.begin();
   pageSignal = ticket.signal;
   markCurrent(page);
-  document.title = `${page.title} · Jobpult`;
+  document.title = `${pageTitle(page)} · Jobpult`;
   const view = h("div", { class: "page-view", hidden: true });
-  const skeleton = h("div", { class: "page-skeleton", role: "status", "aria-label": "Loading", hidden: true },
+  const skeleton = h("div", { class: "page-skeleton", role: "status", "aria-label": t("shell.loading"), hidden: true },
     h("span"), h("span"), h("span"));
   const showSkeleton = setTimeout(() => { skeleton.hidden = false; }, 150);    // no flash for fast pages
   main.replaceChildren(skeleton, view);
@@ -295,14 +361,17 @@ async function show(focusMain = false) {
 }
 
 export async function start() {
+  document.documentElement.lang = lang();
   try {
     currentUser = (await api("/api/auth/me")).user;
     document.body.classList.toggle("login-state", !currentUser);
-    if (currentUser) await mountNav();
+    adoptAccountPreferences(currentUser);
+    await mountNav();
   } catch (error) {
     renderLogin(document.getElementById("page"));
     document.getElementById("page").prepend(message(error.message, true));
   }
   window.addEventListener("hashchange", () => show(true));
+  ready = true;
   await show();
 }
