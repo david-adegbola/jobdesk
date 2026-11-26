@@ -148,8 +148,11 @@ function renderLogin(main) {
       signup && !authConfig.open_signup ? h("label", { class: "field" }, t("auth.invite"),
         h("input", { name: "invite", autocomplete: "off", required: true, maxlength: 128 })) : "",
       h("button", { type: "submit" }, signup ? t("auth.sendCreate") : t("auth.sendSignIn")));
+    // The card is redrawn when the sign-up settings arrive: keep the same toggles, and focus on them
+    const current = card.querySelector(".public-prefs") || toggles;      // the theme button may have redrawn them
+    const focused = current.contains(document.activeElement) ? document.activeElement : null;
     card.replaceChildren(
-      compactToggles(),                 // the header is hidden on this page, so language and theme sit here
+      current,                        // the header is hidden on this page, so language and theme sit here
       h("p", { class: "eyebrow" }, t("auth.eyebrow")),
       h("h1", null, signup ? t("auth.create.title") : t("auth.signIn.title")),
       h("p", { class: "muted" }, signup ? t("auth.create.lede") : t("auth.signIn.lede")),
@@ -163,7 +166,9 @@ function renderLogin(main) {
         signup ? t("auth.toSignIn") : t("auth.toCreate")),
       h("p", { class: "muted small" }, h("a", { href: "/jobs" }, t("auth.browse")),
         " · ", h("a", { href: "/employers.html" }, t("auth.postJob")), " · ", h("a", { href: "/privacy" }, t("auth.privacy"))));
+    focused?.focus();
   }
+  const toggles = compactToggles();
   draw();
   const logo = h("span", { class: "brand" },
     h("img", { src: "/static/brand/jobpult-mark.svg", width: 48, height: 48, alt: "" }), h("span", null, "jobpult"));
