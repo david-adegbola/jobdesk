@@ -298,26 +298,29 @@ def layout(title, description, body, canonical, robots=INDEX, extra_head=""):
   <link rel="stylesheet" href="/static/style.css">{extra_head}
 </head>
 <body class="public-page">
-  <a class="skip-link" href="#page">Skip to content</a>
+  <a class="skip-link" href="#page" data-i18n="shell.skip">Skip to content</a>
   <header class="top">
-    <a class="brand" href="/jobs" aria-label="Jobpult: find jobs">
+    <a class="brand" href="/jobs" aria-label="Jobpult: find jobs" data-i18n-label="public.home">
       <img src="/static/brand/jobpult-mark.svg" width="36" height="36" alt="">
       <span>jobpult</span>
     </a>
-    <nav class="public-nav" aria-label="Main">
-      <a href="/jobs">Find jobs</a><a href="/jobs/summer">Summer jobs</a><a href="/jobs/no-finnish">Finnish not required</a>
-      <a href="/employers.html">For employers</a>
+    <nav class="public-nav" aria-label="Main" data-i18n-label="public.nav">
+      <a href="/jobs" data-i18n="public.nav.jobs">Find jobs</a><a href="/jobs/summer" data-i18n="public.nav.summer">Summer jobs</a>
+      <a href="/jobs/no-finnish" data-i18n="public.nav.noFinnish">Finnish not required</a>
+      <a href="/employers.html" data-i18n="public.nav.employers">For employers</a>
     </nav>
-    <div class="top-actions"><a class="btn secondary small" href="/#/jobs">Sign in</a></div>
+    <div class="top-actions"><a class="btn secondary small" href="/#/jobs" data-i18n="public.signIn">Sign in</a></div>
   </header>
   <main id="page" tabindex="-1" class="public-main">
 {body}
   </main>
   <footer class="public-footer muted small">
-    <p>Jobpult lists open jobs, internships, summer jobs and thesis positions in Finland from public job feeds
+    <p data-i18n="public.footer">Jobpult lists open jobs, internships, summer jobs and thesis positions in Finland from public job feeds
       (Valtiolle, Kuntarekry and others) and from employers. Every ad links to the original; apply there.</p>
-    <p><a href="/jobs">All jobs</a> · <a href="/employers.html">Post a job</a> · <a href="/privacy">Privacy</a> · <a href="/#/jobs">Sign in to save jobs and track applications</a></p>
+    <p><a href="/jobs" data-i18n="public.footer.all">All jobs</a> · <a href="/employers.html" data-i18n="auth.postJob">Post a job</a> ·
+      <a href="/privacy" data-i18n="auth.privacy">Privacy</a> · <a href="/#/jobs" data-i18n="public.footer.signIn">Sign in to save jobs and track applications</a></p>
   </footer>
+  <script type="module" src="/static/public-prefs.js"></script>
 </body>
 </html>
 """

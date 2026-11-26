@@ -2,6 +2,7 @@
   "name": "Jobpult",
   "short_name": "Jobpult",
   "description": "Your applications, all at one desk. Jobs, internships and summer jobs in Finland for students and graduates.",
+  "lang": "en",
   "start_url": "/#/home",
   "scope": "/",
   "display": "standalone",

@@ -16,7 +16,7 @@
   <link rel="stylesheet" href="/static/style.css">
 </head>
 <body class="employer-page">
-  <a class="skip-link" href="#page">Skip to content</a>
+  <a class="skip-link" href="#page" data-i18n="shell.skip">Skip to content</a>
   <header class="top">
     <a class="brand" href="/" aria-label="Jobpult">
       <img src="/static/brand/jobpult-mark.svg" width="36" height="36" alt="">
@@ -25,11 +25,12 @@
   </header>
   <main id="page" tabindex="-1" class="employer-main">
     <p class="eyebrow">For employers · Työnantajille</p>
-    <h1>Post a job for students and graduates</h1>
-    <p class="muted lede">Jobs, internships, summer jobs and thesis positions anywhere in Finland, in any field. Posting is free.
+    <h1 data-i18n="employer.heading">Post a job for students and graduates</h1>
+    <p class="muted lede" data-i18n="employer.lede">Jobs, internships, summer jobs and thesis positions anywhere in Finland, in any field. Posting is free.
       We check every ad before it is published and email you when it is live.</p>
-    <div id="employer-form"><p class="muted" role="status">Loading the form…</p></div>
-    <p class="muted small">How we handle your contact details: <a href="/privacy">privacy notice</a>.</p>
+    <div id="employer-form"><p class="muted" role="status" data-i18n="employer.loading">Loading the form…</p></div>
+    <p class="muted small"><span data-i18n="employer.privacy">How we handle your contact details:</span>
+      <a href="/privacy" data-i18n="employer.privacyLink">privacy notice</a>.</p>
   </main>
   <script type="module" src="/static/employers.js"></script>
 </body>
