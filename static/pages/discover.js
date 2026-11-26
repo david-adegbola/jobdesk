@@ -2,9 +2,10 @@
 // (#/jobs?q=nurse&level=internship&no_finnish=1&page=2), so a search can be bookmarked, shared or reloaded.
 // "Finnish not required" and "Summer jobs" sit up front; the rest folds out under "More filters".
 import { api, getState, h, message, register } from "../core.js";
-import { FINNISH } from "../finnish.js";
+import { finnishLabel } from "../finnish.js";
 import { sourceAttrs, translateSwitch } from "../translate.js";
-import { label, LABELS, salaryText } from "../labels.js";
+import { label, pairs, salaryText } from "../labels.js";
+import { dateTime, daysUntil, lang, pick, t, whenText } from "../i18n.js";
 
 // "field" is special: absent means "my fields" (the server's default), field=all means every field
 const LIST_KEYS = ["level", "type", "mode", "sector"];
@@ -31,25 +32,21 @@ function toQuery(f) {
   return p.toString();
 }
 
-const daysLeft = iso => {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso || "");
-  if (!m) return null;
-  const today = new Date(); today.setHours(0, 0, 0, 0);
-  return Math.round((new Date(+m[1], +m[2] - 1, +m[3]) - today) / 86400000);
-};
 const closes = iso => {
-  const d = daysLeft(iso);
-  return d == null ? "" : d === 0 ? "closes today" : d === 1 ? "closes tomorrow" : d < 0 ? "closed" : `closes ${iso} (${d} days)`;
+  const d = daysUntil(iso);
+  return d == null ? "" : d < 0 ? t("jobs.closed") : t("jobs.closes", { when: whenText(d, iso) });
 };
 
 function finnishTag(j) {
-  if (j.lang_fi === "unclear" && j.finnish_not_required) return h("span", { class: "tag new" }, "No Finnish mentioned (English ad)");
-  const [text, cls] = FINNISH[j.lang_fi] || FINNISH.unclear;
+  if (j.lang_fi === "unclear" && j.finnish_not_required) return h("span", { class: "tag new" }, t("discover.noFinnishMentioned"));
+  const [text, cls] = finnishLabel(j.lang_fi);
   return h("span", { class: cls }, text);
 }
 
+const regionName = r => (r.en === r.fi ? r.en : lang() === "fi" ? r.fi : `${r.en} (${r.fi})`);
+
 function jobCard(j, onSave) {
-  const place = j.municipality || j.location || (j.work_mode === "remote" ? "Remote" : "");
+  const place = j.municipality || j.location || (j.work_mode === "remote" ? label("mode", "remote") : "");
   const meta = [j.company, place, j.deadline ? closes(j.deadline) : ""].filter(Boolean);
   const pay = salaryText(j);
   const saved = !!j.status;
@@ -59,24 +56,25 @@ function jobCard(j, onSave) {
         : h("span", sourceAttrs(j), j.title)),
       h("p", { class: "job-meta muted" }, meta.join(" · ")),
       h("p", { class: "job-tags" },
-        j.is_new ? h("span", { class: "tag new" }, "New") : "",
-        ...j.employment_types.filter(t => t === "summer").map(t => h("span", { class: "tag warn" }, label("employment", t))),
+        j.is_new ? h("span", { class: "tag new" }, t("jobs.new")) : "",
+        ...j.employment_types.filter(x => x === "summer").map(x => h("span", { class: "tag warn" }, label("employment", x))),
         ...j.levels.map(l => h("span", { class: "tag" }, label("level", l))),
-        ...j.employment_types.filter(t => t !== "summer").map(t => h("span", { class: "tag" }, label("employment", t))),
+        ...j.employment_types.filter(x => x !== "summer").map(x => h("span", { class: "tag" }, label("employment", x))),
         j.work_mode ? h("span", { class: "tag" }, label("mode", j.work_mode)) : "",
         finnishTag(j),
         pay ? h("span", { class: "tag" }, pay) : "",
-        j.paid === 0 ? h("span", { class: "tag bad" }, "Unpaid") : "",
-        j.internship_credits ? h("span", { class: "tag" }, `${j.internship_credits} op / ECTS`) : "",
-        j.combinable_with_studies ? h("span", { class: "tag" }, "Alongside studies") : ""),
+        j.paid === 0 ? h("span", { class: "tag bad" }, t("discover.unpaid")) : "",
+        j.internship_credits ? h("span", { class: "tag" }, t("discover.credits", { count: j.internship_credits })) : "",
+        j.combinable_with_studies ? h("span", { class: "tag" }, t("discover.withStudies")) : ""),
       j.permits.length ? h("p", { class: "muted small" }, j.permits.map(p => label("permit", p)).join(" · ")) : "",
       h("p", { class: "job-source muted small" },
-        j.source === "Employer" ? "Posted by the employer" : j.source === "Community" ? "Shared by a member" : `From ${j.source}`,
+        j.source === "Employer" ? t("discover.source.employer") : j.source === "Community" ? t("discover.source.member")
+          : t("discover.source.feed", { source: j.source }),
         j.attribution ? ` ${j.attribution}` : "",
-        j.url ? [" · ", h("a", { href: j.url, target: "_blank", rel: "noopener" }, "Open the original ad")] : "")),
+        j.url ? [" · ", h("a", { href: j.url, target: "_blank", rel: "noopener" }, t("discover.openOriginal"))] : "")),
     h("div", { class: "job-actions" },
-      saved ? h("a", { class: "btn secondary small", href: "#/myjobs" }, j.status === "Saved" ? "Saved" : j.status)
-        : h("button", { class: "secondary", "aria-label": `Save ${j.title} to my jobs`, onclick: e => onSave(j, e.target) }, "Save")));
+      saved ? h("a", { class: "btn secondary small", href: "#/myjobs" }, t(`status.${j.status}`))
+        : h("button", { class: "secondary", "aria-label": t("jobs.saveLabel", { title: j.title }), onclick: e => onSave(j, e.target) }, t("common.save"))));
 }
 
 async function renderDiscover(main, query) {
@@ -99,24 +97,24 @@ async function renderDiscover(main, query) {
     load();
   }
 
-  const search = h("input", { type: "search", name: "q", value: f.q, placeholder: "Job title, skill or employer, in English or Finnish",
-    "aria-label": "Search jobs", autocomplete: "off" });
-  const region = h("select", { "aria-label": "Region", onchange: () => apply({ region: region.value }) },
-    h("option", { value: "" }, "All of Finland"),
-    ...state.regions.map(r => h("option", { value: r.code, selected: f.region === r.code }, r.en === r.fi ? r.en : `${r.en} (${r.fi})`)));
+  const search = h("input", { type: "search", name: "q", value: f.q, placeholder: t("discover.search.placeholder"),
+    "aria-label": t("discover.search.label"), autocomplete: "off" });
+  const region = h("select", { "aria-label": t("discover.region"), onchange: () => apply({ region: region.value }) },
+    h("option", { value: "" }, t("discover.region.all")),
+    ...state.regions.map(r => h("option", { value: r.code, selected: f.region === r.code }, regionName(r))));
   const searchForm = h("form", { class: "discover-search", role: "search", onsubmit: e => { e.preventDefault(); apply({ q: search.value }); } },
-    search, region, h("button", { type: "submit" }, "Search"));
+    search, region, h("button", { type: "submit" }, t("discover.search.button")));
 
   // Quick toggles: the two most asked-for filters, plus the student levels
-  const toggles = [
-    ["no_finnish", "Finnish not required", () => f.no_finnish, () => apply({ no_finnish: !f.no_finnish })],
-    ["summer", "Summer jobs", () => f.type.includes("summer"), () => apply({ type: f.type.includes("summer") ? f.type.filter(t => t !== "summer") : [...f.type, "summer"] })],
-    ["internship", "Internships", () => f.level.includes("internship"), () => apply({ level: toggle(f.level, "internship") })],
-    ["thesis", "Thesis", () => f.level.includes("thesis"), () => apply({ level: toggle(f.level, "thesis") })],
-    ["entry", "Entry level", () => f.level.includes("entry"), () => apply({ level: toggle(f.level, "entry") })],
-    ["remote", "Remote", () => f.mode.includes("remote"), () => apply({ mode: toggle(f.mode, "remote") })],
-  ];
   const toggle = (list, value) => list.includes(value) ? list.filter(v => v !== value) : [...list, value];
+  const toggles = [
+    ["no_finnish", t("discover.toggle.noFinnish"), () => f.no_finnish, () => apply({ no_finnish: !f.no_finnish })],
+    ["summer", t("discover.toggle.summer"), () => f.type.includes("summer"), () => apply({ type: toggle(f.type, "summer") })],
+    ["internship", t("discover.toggle.internship"), () => f.level.includes("internship"), () => apply({ level: toggle(f.level, "internship") })],
+    ["thesis", t("discover.toggle.thesis"), () => f.level.includes("thesis"), () => apply({ level: toggle(f.level, "thesis") })],
+    ["entry", t("discover.toggle.entry"), () => f.level.includes("entry"), () => apply({ level: toggle(f.level, "entry") })],
+    ["remote", t("discover.toggle.remote"), () => f.mode.includes("remote"), () => apply({ mode: toggle(f.mode, "remote") })],
+  ];
   const toggleButtons = toggles.map(([id, text, on, click]) =>
     h("button", { type: "button", class: "chip toggle" + (id === "no_finnish" ? " toggle-key" : ""), "data-toggle": id,
       "aria-pressed": on() ? "true" : "false", onclick: click }, text, h("span", { class: "toggle-count" })));
@@ -125,36 +123,35 @@ async function renderDiscover(main, query) {
     ...codes.map(([code, text]) => h("label", { class: "check" },
       h("input", { type: "checkbox", value: code, "data-key": key, checked: f[key].includes(code),
         onchange: e => apply({ [key]: e.target.checked ? [...f[key], code] : f[key].filter(v => v !== code) }) }), ` ${text}`)));
-  const pairs = group => Object.entries(LABELS[group]).map(([code, [en]]) => [code, en]);
   // Every career field can be searched; with none ticked, all are. The member's own fields are ticked
   // until they change the selection (the server says which fields it used: defaultFields).
   let defaultFields = [];
   const shownFields = () => f.field ?? defaultFields;
   const fieldNote = h("p", { class: "muted small" });
-  const fieldChecks = h("fieldset", { class: "discover-fields" }, h("legend", null, "Career field"), fieldNote,
+  const fieldChecks = h("fieldset", { class: "discover-fields" }, h("legend", null, t("discover.field")), fieldNote,
     h("div", { class: "field-checks" }, ...state.fields.map(x => h("label", { class: "check" },
       h("input", { type: "checkbox", value: x.id, "data-field": "1", onchange: e => {
         const now = shownFields();
         apply({ field: e.target.checked ? [...now, x.id] : now.filter(v => v !== x.id) });
-      } }), ` ${x.label_en}`, h("span", { class: "toggle-count", "data-field-count": x.id })))));
+      } }), ` ${pick(x, "label_")}`, h("span", { class: "toggle-count", "data-field-count": x.id })))));
   const flag = (key, text) => h("label", { class: "check" }, h("input", { type: "checkbox", "data-flag": key, checked: f[key],
     onchange: e => apply({ [key]: e.target.checked }) }), ` ${text}`);
-  const sort = h("select", { "aria-label": "Sort", onchange: () => apply({ sort: sort.value }) },
-    h("option", { value: "newest", selected: f.sort === "newest" }, "Newest first"),
-    h("option", { value: "deadline", selected: f.sort === "deadline" }, "Deadline soonest"));
+  const sort = h("select", { "aria-label": t("discover.sort"), onchange: () => apply({ sort: sort.value }) },
+    h("option", { value: "newest", selected: f.sort === "newest" }, t("discover.sort.newest")),
+    h("option", { value: "deadline", selected: f.sort === "deadline" }, t("discover.sort.deadline")));
   const more = h("details", { class: "discover-more" },
-    h("summary", null, "More filters"),
+    h("summary", null, t("discover.more")),
     h("div", { class: "discover-filters" },
       fieldChecks,
-      checks("level", "Level", pairs("level")),
-      checks("type", "Type", pairs("employment")),
-      checks("mode", "Work mode", pairs("mode")),
-      checks("sector", "Employer", pairs("sector")),
-      h("fieldset", null, h("legend", null, "For students"),
-        flag("paid", "Only ads that say they're paid"), flag("with_studies", "Can be done alongside studies"))),
-    h("div", { class: "row" }, h("label", { class: "field inline" }, "Sort ", sort),
+      checks("level", t("discover.level"), pairs("level")),
+      checks("type", t("discover.type"), pairs("employment")),
+      checks("mode", t("discover.mode"), pairs("mode")),
+      checks("sector", t("discover.sector"), pairs("sector")),
+      h("fieldset", null, h("legend", null, t("discover.students")),
+        flag("paid", t("discover.paid")), flag("with_studies", t("discover.withStudiesFilter")))),
+    h("div", { class: "row" }, h("label", { class: "field inline" }, t("discover.sort"), " ", sort),
       h("button", { type: "button", class: "secondary small", onclick: () => apply({ q: "", region: "", sort: "newest", field: [],
-        ...Object.fromEntries(LIST_KEYS.map(k => [k, []])), ...Object.fromEntries(FLAG_KEYS.map(k => [k, false])) }) }, "Clear all filters")));
+        ...Object.fromEntries(LIST_KEYS.map(k => [k, []])), ...Object.fromEntries(FLAG_KEYS.map(k => [k, false])) }) }, t("discover.clear"))));
 
   function syncControls() {
     search.value = f.q;
@@ -165,15 +162,14 @@ async function renderDiscover(main, query) {
     for (const input of more.querySelectorAll("input[data-flag]")) input.checked = f[input.dataset.flag];
     const ticked = shownFields();
     for (const input of more.querySelectorAll("input[data-field]")) input.checked = ticked.includes(input.value);
-    fieldNote.textContent = !ticked.length ? "All fields. Tick some to narrow the search."
-      : f.field === null ? "Your fields from Profile. Untick them to search every field." : "";
+    fieldNote.textContent = !ticked.length ? t("discover.field.all") : f.field === null ? t("discover.field.mine") : "";
   }
 
   async function save(job, button) {
     button.disabled = true;
     try {
       await api(`/api/jobs/${job.id}/status`, { method: "POST", body: { status: "Saved" } });
-      button.replaceWith(h("a", { class: "btn secondary small", href: "#/myjobs" }, "Saved"));
+      button.replaceWith(h("a", { class: "btn secondary small", href: "#/myjobs" }, t("status.Saved")));
     } catch (error) {
       button.disabled = false;
       results.prepend(message(error.message, true));
@@ -203,20 +199,20 @@ async function renderDiscover(main, query) {
       const n = facet[b.dataset.toggle] || 0;
       b.querySelector(".toggle-count").textContent = b.getAttribute("aria-pressed") === "true" ? "" : ` ${n}`;
     });
-    count.textContent = data.total === 1 ? "1 job" : `${data.total} jobs` + (data.pages > 1 ? ` · page ${data.page} of ${data.pages}` : "");
+    count.textContent = t("discover.count", { count: data.total }) +
+      (data.pages > 1 ? ` · ${t("discover.pageOf", { page: data.page, pages: data.pages })}` : "");
     const c = data.latest_check;
-    if (c) checkStatus.textContent = `Updated ${c.finished_at?.replace("T", " ").slice(0, 16) || ""}`;
-    const pager = data.pages > 1 ? h("nav", { class: "row pager", "aria-label": "Pages" },
+    if (c) checkStatus.textContent = t("discover.updated", { when: dateTime(c.finished_at) });
+    const pager = data.pages > 1 ? h("nav", { class: "row pager", "aria-label": t("discover.pages") },
       h("button", { type: "button", class: "secondary small", disabled: data.page <= 1,
-        onclick: () => { apply({ page: data.page - 1 }, true); focusAfterLoad = true; } }, "Previous"),
-      h("span", { class: "muted small" }, `Page ${data.page} of ${data.pages}`),
+        onclick: () => { apply({ page: data.page - 1 }, true); focusAfterLoad = true; } }, t("discover.previous")),
+      h("span", { class: "muted small" }, t("discover.pageOf", { page: data.page, pages: data.pages })),
       h("button", { type: "button", class: "secondary small", disabled: data.page >= data.pages,
-        onclick: () => { apply({ page: data.page + 1 }, true); focusAfterLoad = true; } }, "Next")) : "";
+        onclick: () => { apply({ page: data.page + 1 }, true); focusAfterLoad = true; } }, t("discover.next"))) : "";
     results.replaceChildren(...(data.jobs.length
-      ? [h("h2", { class: "visually-hidden" }, "Results"), h("div", { class: "job-list" }, data.jobs.map(j => jobCard(j, save))), pager]
-      : [h("div", { class: "empty-state" }, h("p", { class: "empty-title" }, "No jobs match"),
-          h("p", null, f.no_finnish ? "Few ads say outright that Finnish isn't needed. Try without “Finnish not required”, or a wider search."
-            : "Try fewer filters or other words. Searches find word starts in English and Finnish."))]));
+      ? [h("h2", { class: "visually-hidden" }, t("discover.results")), h("div", { class: "job-list" }, data.jobs.map(j => jobCard(j, save))), pager]
+      : [h("div", { class: "empty-state" }, h("p", { class: "empty-title" }, t("discover.empty")),
+          h("p", null, f.no_finnish ? t("discover.empty.noFinnish") : t("discover.empty.other")))]));
     translation.apply();
     if (focusAfterLoad) {        // after Next/Previous: the button is gone, so move to the new page's count
       focusAfterLoad = false;
@@ -229,7 +225,7 @@ async function renderDiscover(main, query) {
   // Saved searches: save the current one; each can email new jobs after every job check (twice a day)
   const savedFeedback = h("div", { "aria-live": "polite" });
   const savedList = h("ul", { class: "saved-searches" });
-  const savedSummary = h("summary", null, "Saved searches");
+  const savedSummary = h("summary", null, t("discover.saved"));
   const saved = h("details", { class: "discover-more" }, savedSummary, savedList);
   const saveBtn = h("button", { type: "button", class: "secondary small", onclick: async () => {
     saveBtn.disabled = true;
@@ -237,23 +233,23 @@ async function renderDiscover(main, query) {
       const r = await api("/api/searches", { method: "POST", body: { query: toQuery({ ...f, page: 1 }) } });
       drawSaved(r.searches);
       saved.open = true;
-      savedFeedback.replaceChildren(message("Saved. We'll email you when new jobs match it; turn that off below."));
+      savedFeedback.replaceChildren(message(t("discover.saved.done")));
     } catch (error) { savedFeedback.replaceChildren(message(error.message, true)); }
     finally { saveBtn.disabled = false; }
-  } }, "Save this search");
+  } }, t("discover.saveSearch"));
   function drawSaved(searches) {
-    savedSummary.textContent = `Saved searches (${searches.length})`;
+    savedSummary.textContent = t("discover.saved.count", { count: searches.length });
     savedList.replaceChildren(...(searches.length ? searches.map(s => h("li", { class: "saved-search" },
       h("a", { href: `#/jobs${s.query ? `?${s.query}` : ""}` }, s.name),
       h("label", { class: "check small" }, h("input", { type: "checkbox", checked: !!s.alerts, onchange: async e => {
         try { drawSaved((await api(`/api/searches/${s.id}`, { method: "POST", body: { alerts: e.target.checked } })).searches); }
         catch (error) { e.target.checked = !e.target.checked; savedFeedback.replaceChildren(message(error.message, true)); }
-      } }), " Email me new jobs"),
-      h("button", { type: "button", class: "link small", "aria-label": `Delete the saved search ${s.name}`, onclick: async () => {
+      } }), " ", t("discover.saved.email")),
+      h("button", { type: "button", class: "link small", "aria-label": t("discover.saved.deleteLabel", { name: s.name }), onclick: async () => {
         try { drawSaved((await api(`/api/searches/${s.id}/delete`, { method: "POST", body: {} })).searches); }
         catch (error) { savedFeedback.replaceChildren(message(error.message, true)); }
-      } }, "Delete")))
-      : [h("li", { class: "muted small" }, "Nothing saved yet. Search, then press “Save this search” to get new matches by email.")]));
+      } }, t("common.delete"))))
+      : [h("li", { class: "muted small" }, t("discover.saved.none"))]));
   }
   api("/api/searches").then(r => drawSaved(r.searches)).catch(() => drawSaved([]));
 
@@ -261,15 +257,15 @@ async function renderDiscover(main, query) {
   const checkBtn = state.user.is_admin ? h("button", { type: "button", class: "secondary small", onclick: async () => {
     try { await api("/api/scrape", { method: "POST" }); pollCheck(); }
     catch (error) { checkStatus.textContent = error.message; }
-  } }, "Check for new jobs") : null;
+  } }, t("admin.check")) : null;
   async function pollCheck() {
     const s = await api("/api/scrape");
     checkBtn.disabled = s.running;
     if (s.running) {
-      checkStatus.textContent = `${s.message} (${s.done}/${s.total} sources)`;
+      checkStatus.textContent = t("admin.check.running", { message: s.message, done: s.done, total: s.total });
       setTimeout(pollCheck, 3000);
     } else if (s.result) {
-      checkStatus.textContent = `Finished: ${s.result.found} jobs, ${s.result.new} new.`;
+      checkStatus.textContent = t("admin.check.finished", { found: s.result.found, new: s.result.new });
       load();
     }
   }
@@ -277,15 +273,15 @@ async function renderDiscover(main, query) {
   const summerView = f.type.length === 1 && f.type[0] === "summer";
   main.append(
     h("div", { class: "page-head" },
-      h("div", null, summerView ? h("h1", null, "Summer ", h("span", { class: "serif" }, "jobs"))
-        : h("h1", null, "Find ", h("span", { class: "serif" }, "jobs")),
-        h("p", { class: "muted" }, "Open jobs, internships, summer jobs and thesis positions across Finland, from public job feeds and employers. Save one to track it under My jobs.")),
+      h("div", null, summerView ? h("h1", null, t("discover.title.summer.1"), h("span", { class: "serif" }, t("discover.title.summer.2")))
+        : h("h1", null, t("discover.title.1"), h("span", { class: "serif" }, t("discover.title.2"))),
+        h("p", { class: "muted" }, t("discover.lede"))),
       h("div", { class: "page-head-side" }, checkStatus, checkBtn || "")),
     searchForm,
-    h("div", { class: "row chip-row discover-toggles", role: "group", "aria-label": "Quick filters" }, ...toggleButtons),
+    h("div", { class: "row chip-row discover-toggles", role: "group", "aria-label": t("discover.quick") }, ...toggleButtons),
     more, saved, h("div", { class: "row discover-count" }, count, saveBtn), savedFeedback,
     translation.element, results);
   await load();
 }
 
-register({ id: "jobs", title: "Discover", render: (main, query) => renderDiscover(main, query) });
+register({ id: "jobs", render: (main, query) => renderDiscover(main, query) });

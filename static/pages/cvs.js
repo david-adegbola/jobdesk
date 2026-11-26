@@ -1,7 +1,10 @@
 // My CV: the member's CVs on the left (main, other languages, tailored copies), the chosen CV in a section
 // editor in the middle, and a live preview of the page on the right. The PDF itself comes from the LaTeX template.
+// Two languages meet here: the interface's (labels, help) and the CV's own (the preview's section headings).
 import { api, h, register, message } from "../core.js";
+import { fullDate, has, parseDay, relativeDays, shortDate, t } from "../i18n.js";
 
+// [key, English heading, Finnish heading, input type]: the headings are the CV's own, in the CV's language
 const fields = [
   ["full_name", "Name", "Nimi", "text"],
   ["email", "Email", "Sähköposti", "email"],
@@ -20,7 +23,7 @@ const fields = [
 ];
 const ABOUT = ["full_name", "target_role", "email", "phone", "location"];
 const SECTIONS = ["summary", "experience", "education", "skills", "projects", "languages", "certifications", "hobbies", "links"];
-const LANGUAGE = { en: "English", fi: "Finnish" };
+const langName = code => (has(`lang.${code}`) ? t(`lang.${code}`) : code);
 
 // Set by the What to study page: an unsaved draft for one type of role
 const DRAFT_KEY = "jobdesk:cv-draft";
@@ -33,25 +36,13 @@ function takeDraft() {
   } catch (error) { return null; }
 }
 
-const fieldGuidance = {
-  summary: "2–3 sentences in your own words. Leave a blank line between paragraphs.",
-  education: "One row per qualification: dates: qualification, institution.",
-  experience: "Start each entry with dates, e.g. Aug 2025--Oct 2025: Job title — Employer. One detail per line; a blank line between entries. Optional last row: Tags: tag-one, tag-two.",
-  skills: "One row per group: label: skills or knowledge. Tailored CVs move the ad's skills first.",
-  projects: "The same dated format as Experience.",
-  hobbies: "Optional; shown after Projects.",
-  certifications: "Shown as a Cards row under Skills.",
-  languages: "Shown as a Languages row under Skills.",
-  links: "One link per row: label: https://example.com",
-};
-
-const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+// "today", "yesterday", "3 days ago" / "tänään", "eilen", "3 päivää sitten"; older: the date
 function updated(value) {
-  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(value || "");
-  if (!m) return "recently";
-  const d = new Date(+m[1], +m[2] - 1, +m[3]), today = new Date(); today.setHours(0, 0, 0, 0);
+  const d = parseDay(value);
+  if (!d) return t("cv.recently");
+  const today = new Date(); today.setHours(0, 0, 0, 0);
   const days = Math.round((today - d) / 86400000);
-  return days <= 0 ? "today" : days === 1 ? "yesterday" : days < 7 ? `${days} days ago` : `${+m[3]} ${MONTHS[+m[2] - 1]} ${m[1]}`;
+  return days < 7 ? relativeDays(-Math.max(0, days)) : d.getFullYear() !== today.getFullYear() ? fullDate(d) : shortDate(d);
 }
 
 function grow(el) {
@@ -62,12 +53,12 @@ function grow(el) {
 }
 
 register({
-  id: "cvs", title: "My CV",
+  id: "cvs",
   async render(main) {
-    const heading = h("h1", { tabindex: "-1", "data-focus": "cv-heading" }, "My CV, ", h("span", { class: "serif" }, "the master copy"));
+    const heading = h("h1", { tabindex: "-1", "data-focus": "cv-heading" }, t("cv.title.1"), h("span", { class: "serif" }, t("cv.title.2")));
     const headActions = h("div", { class: "page-head-side" });
     main.append(h("div", { class: "page-head" },
-      h("div", null, heading, h("p", { class: "muted" }, "Private to your account. Your main CV is what fit checks, tailored CVs and letters are written from.")),
+      h("div", null, heading, h("p", { class: "muted" }, t("cv.lede"))),
       headActions));
     let cvs = [];
     let example = null;
@@ -103,24 +94,24 @@ register({
     // Leaving an editor with unsaved changes asks first
     let isDirty = () => false;
     function leave(next) {
-      if (isDirty() && !window.confirm("Discard your unsaved changes?")) return;
+      if (isDirty() && !window.confirm(t("cv.discard"))) return;
       next();
     }
     const startNew = () => leave(() => { editor = createEditorState(example, "create"); editor.fromExample = true; draw(); });
 
     function versionsList() {
       const order = [...cvs].sort((a, b) => (b.id === roles.master) - (a.id === roles.master) || roles.tailored.has(a.id) - roles.tailored.has(b.id));
-      return h("nav", { class: "cv-versions", "aria-label": "Your CVs" },
-        h("p", { class: "overline" }, "Your CVs"),
+      return h("nav", { class: "cv-versions", "aria-label": t("cv.yours") },
+        h("p", { class: "overline" }, t("cv.yours")),
         order.map(cv => h("button", { type: "button", class: "cv-version", "aria-current": editor?.id === cv.id ? "true" : null,
           "data-focus": `cv-edit:${cv.id}`, onclick: () => leave(() => { editor = createEditorState(cv, "edit"); draw(); }) },
           h("span", { class: "cv-version-title" }, h("strong", null, cv.title),
-            cv.id === roles.master ? h("span", { class: "tag strength" }, "Main") : "",
-            roles.tailored.has(cv.id) ? h("span", { class: "tag ai" }, "Tailored") : ""),
-          h("span", { class: "muted small" }, `${LANGUAGE[cv.language] || cv.language} · edited ${updated(cv.updated_at)}`))),
-        h("button", { type: "button", class: "secondary", "data-focus": "cv-create", onclick: startNew }, "+ New CV"),
-        h("p", { class: "muted small" }, "New CVs start from a two-page example with fictional details. ",
-          h("a", { href: "/api/cvs/example.pdf", target: "_blank", rel: "noopener" }, "See the example PDF"), "."));
+            cv.id === roles.master ? h("span", { class: "tag strength" }, t("cv.main")) : "",
+            roles.tailored.has(cv.id) ? h("span", { class: "tag ai" }, t("cv.tailored")) : ""),
+          h("span", { class: "muted small" }, t("cv.versionMeta", { language: langName(cv.language), when: updated(cv.updated_at) })))),
+        h("button", { type: "button", class: "secondary", "data-focus": "cv-create", onclick: startNew }, t("cv.new")),
+        h("p", { class: "muted small" }, t("cv.exampleNote"), " ",
+          h("a", { href: "/api/cvs/example.pdf", target: "_blank", rel: "noopener" }, t("cv.examplePdf")), "."));
     }
 
     function draw() {
@@ -128,11 +119,11 @@ register({
       if (!editor) {
         isDirty = () => false;
         layout.replaceChildren(h("div", { class: "empty-state cv-empty" },
-          h("p", { class: "empty-title" }, "Start with your CV"),
-          h("p", null, "Fill it in once: about you, experience, skills. Fit scores, tailored CVs and letters are all written from it."),
+          h("p", { class: "empty-title" }, t("cv.empty")),
+          h("p", null, t("cv.empty.text")),
           h("div", { class: "row", style: "justify-content: center" },
-            h("button", { type: "button", "data-focus": "cv-create", onclick: startNew }, "Fill in my CV"),
-            h("a", { class: "btn secondary", href: "/api/cvs/example.pdf", target: "_blank", rel: "noopener" }, "See the example CV"))));
+            h("button", { type: "button", "data-focus": "cv-create", onclick: startNew }, t("cv.empty.fill")),
+            h("a", { class: "btn secondary", href: "/api/cvs/example.pdf", target: "_blank", rel: "noopener" }, t("cv.empty.example")))));
         return;
       }
       renderEditor();
@@ -148,23 +139,21 @@ register({
       const languageNote = h("p", { class: "muted small", role: "status" }, current.languageNote || "");
       // Choosing a language opens this CV's version in that language when there is one
       // (a draft from What to study is rebuilt in that language); otherwise the text stays as written.
-      async function switchLanguage(lang) {
-        const other = (current.versions || {})[lang];
+      async function switchLanguage(code) {
+        const language = langName(code);
+        const other = (current.versions || {})[code];
         const target = other && other !== current.id ? cvs.find(cv => cv.id === other) : null;
         const replaces = current.role_id || target;
-        if (replaces && textChanged() && !window.confirm(
-          `Open the ${LANGUAGE[lang]} version? Your unsaved changes here will be lost.`)) {
+        if (replaces && textChanged() && !window.confirm(t("cv.lang.openOther", { language }))) {
           controls.language.value = current.language;
           return;
         }
         if (current.role_id) {
           try {
-            const { cv } = await api(`/api/skills/draft/${encodeURIComponent(current.role_id)}/${lang}`);
+            const { cv } = await api(`/api/skills/draft/${encodeURIComponent(current.role_id)}/${code}`);
             editor = createEditorState(cv, "create");
             editor.fromPlan = cv.based_on || true;
-            editor.languageNote = cv.based_on
-              ? `Showing the ${LANGUAGE[lang]} draft, based on “${cv.based_on}”.`
-              : `Showing the ${LANGUAGE[lang]} draft.`;
+            editor.languageNote = cv.based_on ? t("cv.lang.draftBased", { language, title: cv.based_on }) : t("cv.lang.draft", { language });
           } catch (err) {
             controls.language.value = current.language;
             status.replaceChildren(message(err.message, true));
@@ -172,15 +161,13 @@ register({
           }
         } else if (target && current.mode === "edit") {
           editor = createEditorState(target, "edit");
-          editor.languageNote = `Now editing the ${LANGUAGE[lang]} version, “${target.title}”.`;
+          editor.languageNote = t("cv.lang.editing", { language, title: target.title });
         } else if (target) {
-          editor = createEditorState({ ...target, id: undefined, title: `${target.title} (copy)` }, "copy");
-          editor.languageNote = `Now copying the ${LANGUAGE[lang]} version, “${target.title}”.`;
+          editor = createEditorState({ ...target, id: undefined, title: `${target.title} ${t("cv.copySuffix")}` }, "copy");
+          editor.languageNote = t("cv.lang.copying", { language, title: target.title });
         } else {
-          current.language = lang;
-          languageNote.textContent = `There is no ${LANGUAGE[lang]} version of this CV, so the text stays as written; ` +
-            `only the PDF headings change to ${LANGUAGE[lang]}. Translate the text before saving` +
-            (current.mode === "edit" ? ", or use Make a copy first to keep both versions." : ".");
+          current.language = code;
+          languageNote.textContent = t(current.mode === "edit" ? "cv.lang.noVersionEdit" : "cv.lang.noVersion", { language });
           return;
         }
         draw();
@@ -193,20 +180,23 @@ register({
           : h("input", { name: key, type, maxlength: 500, value: values[key] || "" });
       }
       controls.title = h("input", { value: current.title || "", required: true, maxlength: 120 });
+      // The CV's own language: each option named in its own language
       controls.language = h("select", { onchange: () => switchLanguage(controls.language.value) },
-        h("option", { value: "en", selected: current.language === "en" }, "English"),
-        h("option", { value: "fi", selected: current.language === "fi" }, "Suomi"));
-      const label = key => fields.find(f => f[0] === key)[1];
+        h("option", { value: "en", lang: "en", selected: current.language === "en" }, "English"),
+        h("option", { value: "fi", lang: "fi", selected: current.language === "fi" }, "Suomi"));
+      const label = key => t(`cv.field.${key}`);
 
-      // Live preview of the page
-      const preview = h("div", { class: "cv-page", "aria-hidden": "true" });
+      // Live preview of the page, with headings in the CV's language
+      const preview = h("div", { class: "cv-page", "aria-hidden": "true", lang: current.language });
       function drawPreview() {
         const v = key => controls[key].value.trim();
+        const cvHeading = key => fields.find(f => f[0] === key)[controls.language.value === "fi" ? 2 : 1];
+        preview.lang = controls.language.value;
         preview.replaceChildren(
-          h("div", { class: "cvp-head" }, h("strong", null, v("full_name") || "Your name"), h("span", null, v("target_role"))),
+          h("div", { class: "cvp-head" }, h("strong", null, v("full_name") || t("cv.preview.name")), h("span", null, v("target_role"))),
           h("p", { class: "cvp-contact" }, [v("location"), v("phone"), v("email")].filter(Boolean).join(" · ")),
           ...SECTIONS.filter(key => v(key)).map(key => h("div", { class: "cvp-section" },
-            h("p", { class: "cvp-title" }, (current.language === "fi" ? fields.find(f => f[0] === key)[2] : label(key)).toUpperCase()),
+            h("p", { class: "cvp-title" }, cvHeading(key).toUpperCase()),
             h("p", { class: "cvp-text" }, v(key)))));
       }
       for (const el of Object.values(controls)) el.addEventListener("input", drawPreview);
@@ -228,54 +218,51 @@ register({
           return;
         }
         isDirty = () => false;
-        status.replaceChildren(message("CV saved."));
+        status.replaceChildren(message(t("cv.saved")));
         await refresh(saved.id);
         layout.querySelector(`[data-focus="cv-edit:${saved.id}"]`)?.focus();
       } },
         h("div", { class: "cv-editor-head" },
           h("h2", { tabindex: "-1" }, current.mode === "edit" ? current.title
-            : current.mode === "copy" ? `Copy of ${current.title.replace(/ \(copy\)$/, "")}` : "New CV"),
-          current.mode === "edit" && current.id === roles.master ? h("span", { class: "tag strength" }, "Main CV") : ""),
-        current.mode === "copy" ? h("p", { class: "muted" }, "This will be saved as a separate CV; the original will not change.") : "",
-        current.fromExample ? h("p", { class: "cv-note" }, "This draft starts with fictional sample details. Replace them with your own before saving.") : "",
+            : current.mode === "copy" ? t("cv.copyOf", { title: current.title.replace(` ${t("cv.copySuffix")}`, "") }) : t("cv.newTitle")),
+          current.mode === "edit" && current.id === roles.master ? h("span", { class: "tag strength" }, t("cv.mainCv")) : ""),
+        current.mode === "copy" ? h("p", { class: "muted" }, t("cv.copyNote")) : "",
+        current.fromExample ? h("p", { class: "cv-note" }, t("cv.exampleDraft")) : "",
         current.fromPlan ? h("p", { class: "cv-note" }, (typeof current.fromPlan === "string"
-          ? `This draft is a copy of “${current.fromPlan}” aimed at the role from What to study. `
-          : "This draft was started from What to study. ") +
-          "The skills to study are on the “Want to learn” row under Skills; move each one to a skills row only once you have it. Rewrite the profile for this role before saving.") : "",
+          ? t("cv.plan.based", { title: current.fromPlan }) : t("cv.plan.started")), " ", t("cv.plan.help")) : "",
         h("div", { class: "cv-grid" },
-          h("label", { class: "field" }, "CV title", controls.title),
-          h("label", { class: "field" }, "Language", controls.language, languageNote)),
-        h("section", { class: "cv-section" }, h("div", { class: "cv-section-head" }, h("h3", null, "About you")),
+          h("label", { class: "field" }, t("cv.cvTitle"), controls.title),
+          h("label", { class: "field" }, t("cv.language"), controls.language, languageNote)),
+        h("section", { class: "cv-section" }, h("div", { class: "cv-section-head" }, h("h3", null, t("cv.about"))),
           h("div", { class: "cv-grid" }, ABOUT.map(key => h("label", { class: "field" }, label(key), controls[key])))),
         SECTIONS.map(key => h("section", { class: "cv-section" },
-          h("div", { class: "cv-section-head" }, h("h3", null, label(key)), fieldGuidance[key] ? h("span", { class: "muted small" }, fieldGuidance[key]) : ""),
+          h("div", { class: "cv-section-head" }, h("h3", null, label(key)),
+            has(`cv.guide.${key}`) ? h("span", { class: "muted small" }, t(`cv.guide.${key}`)) : ""),
           h("label", { class: "field" }, h("span", { class: "visually-hidden" }, label(key)), controls[key]))),
         h("div", { class: "row cv-actions" },
-          h("button", { type: "submit" }, current.mode === "edit" ? "Save changes" : "Create CV")));
+          h("button", { type: "submit" }, current.mode === "edit" ? t("cv.saveChanges") : t("cv.create"))));
 
       if (current.mode === "edit") headActions.append(
         h("a", { class: "btn secondary", href: `/api/cvs/${current.id}/formatted.pdf`, target: "_blank", rel: "noopener",
-          title: "Opens the PDF in a new tab (saved changes only)" }, "Preview PDF"),
+          title: t("cv.previewPdf.help") }, t("cv.previewPdf")),
         h("a", { class: "btn secondary", href: `/api/cvs/${current.id}/formatted.pdf?download=1`,
-          title: "Saves the PDF, named after you (e.g. Aino_Makela_CV.pdf)" }, "Download PDF"),
+          title: t("cv.downloadPdf.help") }, t("cv.downloadPdf")),
         h("button", { type: "button", class: "secondary", "data-focus": `cv-copy:${current.id}`, onclick: () => leave(() => {
-          editor = createEditorState({ ...current, id: undefined, title: `${current.title} (copy)` }, "copy"); draw();
-        }) }, "Make a copy"),
+          editor = createEditorState({ ...current, id: undefined, title: `${current.title} ${t("cv.copySuffix")}` }, "copy"); draw();
+        }) }, t("cv.makeCopy")),
         h("button", { type: "button", class: "danger secondary", "data-focus": `cv-delete:${current.id}`, onclick: async () => {
-          if (!window.confirm(`Delete "${current.title}"? This cannot be undone.`)) return;
+          if (!window.confirm(t("cv.deleteConfirm", { title: current.title }))) return;
           try {
             await api(`/api/cvs/${current.id}/delete`, { method: "POST" });
             isDirty = () => false;
             await refresh();
             heading.focus();
           } catch (err) { status.replaceChildren(message(err.message, true)); }
-        } }, "Delete"));
+        } }, t("common.delete")));
 
       layout.replaceChildren(versionsList(), form,
-        h("aside", { class: "cv-preview" }, h("p", { class: "overline" }, "Preview"), preview,
-          h("p", { class: "muted small" }, current.mode === "edit"
-            ? "A rough preview. “CV as PDF” shows the real page, in the same LaTeX style as your other CVs."
-            : "A rough preview. Save to see the real PDF.")));
+        h("aside", { class: "cv-preview" }, h("p", { class: "overline" }, t("cv.preview")), preview,
+          h("p", { class: "muted small" }, current.mode === "edit" ? t("cv.preview.edit") : t("cv.preview.new"))));
     }
 
     function createEditorState(cv, mode) {
