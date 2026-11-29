@@ -44,6 +44,8 @@ Built Python scripts and SQLite pipelines for weekly reporting.\par
 Wrote automated unit tests in GitHub Actions.
 \sotagrow{python,sqlite,automation,testing}
 \end{cventry}
+\section{\cvt{references}}
+\cvline{Jane Manager:}{Engineering Lead, Example Oy, +358 40 111 2222}
 \end{document}
 """
 
@@ -64,6 +66,8 @@ Reliable warehouse and logistics worker experienced in picking, packing and inve
 \begin{cventry}{Jun 2024--Dec 2024}{\job{Warehouse Assistant}{Nordic Logistics Oy}}
 Handled daily picking, packing, and shipping schedules safely.
 \end{cventry}
+\section{\cvt{references}}
+\cvt{refsavailable}
 \end{document}
 """
 
@@ -81,6 +85,11 @@ class CvRepoAndDocxTests(unittest.TestCase):
         self.assertIn("English (fluent)", c["languages"])
         self.assertIn("Automation Intern — Example Oy", c["experience"])
         self.assertIn("Tags: python,sqlite,automation,testing", c["experience"])
+        self.assertIn("Jane Manager: Engineering Lead, Example Oy", c["references"])
+        wh = cv_repo.parse_tex_cv(SAMPLE_WAREHOUSE_TEX, "roles/warehouse/cv-en.tex")
+        self.assertEqual(wh["content"]["references"], "References available upon request.")
+        wh_fi = cv_repo.parse_tex_cv(SAMPLE_WAREHOUSE_TEX, "roles/warehouse/cv-fi.tex")
+        self.assertEqual(wh_fi["content"]["references"], "Suosittelijat pyydettäessä.")
 
     def test_docx_builder_produces_valid_ooxml_archive(self):
         parsed = cv_repo.parse_tex_cv(SAMPLE_TEX, "roles/tech-trainee/cv-en.tex")

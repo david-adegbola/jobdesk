@@ -57,8 +57,11 @@ class LayoutTests(unittest.TestCase):
         self.assertNotIn("Taidot", tex)
         self.assertNotIn("Projektit", tex)
         self.assertIn(r"\usepackage[fi]{jobdesk-cv}", tex)
-        english = cv_pdf.render_tex(cv({"experience": "2024 — Myyjä — Kauppa Oy\nKassatyö."}))
+        english = cv_pdf.render_tex(cv({"experience": "2024 — Myyjä — Kauppa Oy\nKassatyö.",
+                                        "references": "Available upon request."}))
         self.assertIn(r"\cvsection{Work experience}", english)
+        self.assertIn(r"\cvsection{References}", english)
+        self.assertIn("Available upon request.", english)
 
     def test_entry_headings_dates_and_languages(self):
         cases = {

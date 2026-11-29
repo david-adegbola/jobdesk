@@ -17,12 +17,13 @@ const fields = [
   ["skills", "Skills", "Osaaminen", "textarea"],
   ["projects", "Projects and research", "Projektit ja tutkimus", "textarea"],
   ["hobbies", "Hobbies", "Harrastukset", "textarea"],
+  ["references", "References", "Suosittelijat", "textarea"],
   ["certifications", "Certifications", "Sertifikaatit", "textarea"],
   ["languages", "Languages", "Kielitaito", "textarea"],
   ["links", "Links", "Linkit", "textarea"],
 ];
 const ABOUT = ["full_name", "target_role", "email", "phone", "location"];
-const SECTIONS = ["summary", "experience", "education", "skills", "projects", "languages", "certifications", "hobbies", "links"];
+const SECTIONS = ["summary", "experience", "education", "skills", "projects", "languages", "certifications", "hobbies", "references", "links"];
 const langName = code => (has(`lang.${code}`) ? t(`lang.${code}`) : code);
 
 // Set by the What to study page: an unsaved draft for one type of role

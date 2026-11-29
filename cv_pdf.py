@@ -40,13 +40,14 @@ _compile_lock = threading.Semaphore(1)
 HEADINGS = {
     "en": {"summary": "Summary", "education": "Education", "skills": "Skills", "languages": "Languages",
            "experience": "Work experience", "projects": "Projects", "certifications": "Certifications and cards",
-           "hobbies": "Interests", "location": "Location", "phone": "Phone", "email": "Email", "links": "Links"},
+           "hobbies": "Interests", "references": "References", "location": "Location", "phone": "Phone",
+           "email": "Email", "links": "Links"},
     "fi": {"summary": "Profiili", "education": "Koulutus", "skills": "Taidot", "languages": "Kielitaito",
            "experience": "Työkokemus", "projects": "Projektit", "certifications": "Pätevyydet ja kortit",
-           "hobbies": "Harrastukset", "location": "Paikkakunta", "phone": "Puhelin", "email": "Sähköposti",
-           "links": "Linkit"},
+           "hobbies": "Harrastukset", "references": "Suosittelijat", "location": "Paikkakunta", "phone": "Puhelin",
+           "email": "Sähköposti", "links": "Linkit"},
 }
-SECTION_ORDER = ("summary", "education", "skills", "languages", "experience", "projects", "certifications", "hobbies")
+SECTION_ORDER = ("summary", "education", "skills", "languages", "experience", "projects", "certifications", "hobbies", "references")
 TEXT_FIELDS = ("full_name", "target_role", "location", "phone", "email", "links") + SECTION_ORDER
 
 
@@ -194,6 +195,13 @@ def _paragraph_block(value):
     return [r"\par\medskip ".join(tex(p) for p in paragraphs) + r"\par"] if paragraphs else []
 
 
+def _references(value):
+    lines = _rows(value)
+    if any(LABELLED.match(line) for line in lines):
+        return _rows_block(lines, "labelled")
+    return _paragraph_block(value)
+
+
 def render_tex(cv):
     content = cv.get("content") or {}
     language = cv.get("language")
@@ -239,6 +247,7 @@ def render_tex(cv):
         "projects": _entries,
         "certifications": lambda v: _rows_block([p.strip() for line in _rows(v) for p in line.split(";") if p.strip()], "dated"),
         "hobbies": lambda v: _paragraph_block(v),
+        "references": _references,
     }
     for section in SECTION_ORDER:
         value = content.get(section) or ""

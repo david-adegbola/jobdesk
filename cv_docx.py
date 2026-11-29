@@ -185,7 +185,16 @@ def build_cv_docx(cv):
         body.append(_p(hobbies, size=20))
 
     add_heading(h["references"])
-    body.append(_p(h["refs_note"], italic=True, size=19, color="4A463D"))
+    ref_rows = _rows(content.get("references") or "")
+    if ref_rows:
+        for row in ref_rows:
+            if ":" in row:
+                k, v = row.split(":", 1)
+                body.append(_labeled_row(k.strip(), v.strip()))
+            else:
+                body.append(_p(row, size=20))
+    else:
+        body.append(_p(h["refs_note"], italic=True, size=19, color="4A463D"))
 
     document_xml = (
         '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'

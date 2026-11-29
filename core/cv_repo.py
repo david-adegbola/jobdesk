@@ -76,7 +76,7 @@ def _extract_brace(text, start):
     return text[start + 1:], len(text)
 
 
-def _clean_latex(text):
+def _clean_latex(text, lang="en"):
     """Convert LaTeX inline markup into clean plain text while preserving factual content."""
     s = re.sub(r"(?<!\\)%[^\n]*", "", text)
     # \href{url}{label} -> label (or url if label empty)
@@ -92,6 +92,7 @@ def _clean_latex(text):
         "education": "Education", "skills": "Skills", "experience": "Experience",
         "projects": "Projects", "cards": "Certifications", "languages": "Languages",
         "hobbies": "Hobbies", "references": "References",
+        "refsavailable": "Suosittelijat pyydettäessä." if lang == "fi" else "References available upon request.",
     }
     s = re.sub(r"\\cvt\{([^}]*)\}", lambda m: cvt_map.get(m.group(1).strip().lower(), m.group(1).strip()), s)
     s = re.sub(r"\\fa[A-Za-z]+\{\}?", "", s)
@@ -172,10 +173,11 @@ def _detect_cv_language(path, text):
 
 def parse_tex_cv(text, path=""):
     """Parse a Jobpult / cv-style.sty LaTeX CV into Jobpult's structured CV dict."""
+    lang = _detect_cv_language(path, text)
     content = {k: "" for k in (
         "full_name", "email", "phone", "location", "target_role", "summary",
         "education", "experience", "skills", "projects", "certifications",
-        "languages", "hobbies", "links",
+        "languages", "hobbies", "references", "links",
     )}
     # Target role
     rm = re.search(r"\\cvrole\{([^}]*)\}", text)
@@ -244,11 +246,19 @@ def parse_tex_cv(text, path=""):
             content["projects"] = "\n\n".join(entries) if entries else _clean_latex(body)
         elif any(k in heading for k in ("hobb", "harrast")):
             content["hobbies"] = _clean_latex(body)
+        elif any(k in heading for k in ("reference", "suosit")):
+            pairs = _find_cvlines(body)
+            if pairs:
+                content["references"] = "\n".join(
+                    f"{_clean_latex(k, lang).rstrip(':')}: {_clean_latex(v, lang)}" if _clean_latex(k, lang) else _clean_latex(v, lang)
+                    for k, v in pairs
+                )
+            else:
+                content["references"] = _clean_latex(body, lang)
 
     content["skills"] = "\n".join(skill_rows)
     content["certifications"] = "\n".join(cert_rows)
     content["languages"] = "\n".join(lang_rows)
-    lang = _detect_cv_language(path, text)
     role_slug = path.split("/")[-2] if "/" in path else "cv"
     title = f"{content['target_role'] or role_slug.replace('-', ' ').title()} ({lang.upper()})"
     return {"title": title, "language": lang, "content": content}
@@ -259,7 +269,7 @@ def parse_markdown_cv(text, path=""):
     content = {k: "" for k in (
         "full_name", "email", "phone", "location", "target_role", "summary",
         "education", "experience", "skills", "projects", "certifications",
-        "languages", "hobbies", "links",
+        "languages", "hobbies", "references", "links",
     )}
     current = "summary"
     buckets = {}
@@ -268,7 +278,7 @@ def parse_markdown_cv(text, path=""):
             content["full_name"] = line[2:].strip()
         elif line.startswith("## "):
             h = line[3:].strip().lower()
-            for field in ("summary", "education", "experience", "skills", "projects", "certifications", "languages", "hobbies", "links"):
+            for field in ("summary", "education", "experience", "skills", "projects", "certifications", "languages", "hobbies", "references", "links"):
                 if field in h:
                     current = field
                     break
@@ -289,7 +299,7 @@ def parse_json_cv(text, path=""):
     content = {k: str(raw.get(k, "") or "") for k in (
         "full_name", "email", "phone", "location", "target_role", "summary",
         "education", "experience", "skills", "projects", "certifications",
-        "languages", "hobbies", "links",
+        "languages", "hobbies", "references", "links",
     )}
     lang = data.get("language") if data.get("language") in ("en", "fi") else _detect_cv_language(path, text)
     title = str(data.get("title") or content["target_role"] or path or "CV")
