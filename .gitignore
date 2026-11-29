@@ -16,3 +16,7 @@ __pycache__/
 
 .DS_Store
 .env
+
+# LaTeX logs from stray pdflatex runs (e.g. texput.log)
+texput.log
+*.log
