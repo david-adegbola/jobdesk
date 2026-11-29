@@ -34,7 +34,6 @@ register({
     const sent = jobs.filter(j => ["Applied", "Interview", "Offer"].includes(j.status)).length;
     const interviews = jobs.filter(j => j.status === "Interview").length;
     const fieldName = f => (lang() === "fi" ? f.label_fi : f.label_en);
-    const fieldNames = state.fields.filter(f => state.user_fields.includes(f.id)).map(fieldName);
 
     main.append(
       h("div", { class: "profile-head" },
@@ -60,8 +59,34 @@ register({
       h("p", { class: "muted small" }, t("account.private")));
 
     // ---- right: settings
+    const fieldsSummary = h("span", { class: "setting-summary" });
+    function renderFieldsSummary(selectedIds, level) {
+      const names = state.fields.filter(f => selectedIds.includes(f.id)).map(fieldName);
+      const chips = [];
+      if (!names.length) {
+        chips.push(h("span", { class: "setting-chip" }, t("account.fields.none")));
+      } else if (names.length === state.fields.length) {
+        chips.push(h("span", { class: "setting-chip" }, t("account.fields.all", { count: names.length })));
+      } else {
+        for (const name of names.slice(0, 2)) chips.push(h("span", { class: "setting-chip" }, name));
+        if (names.length > 2) chips.push(h("span", { class: "setting-chip is-more" }, t("account.fields.more", { count: names.length - 2 })));
+      }
+      chips.push(h("span", { class: "setting-chip is-lang" }, t("account.finnishShort", { level: levelName(level) })));
+      fieldsSummary.replaceChildren(...chips);
+    }
+    renderFieldsSummary(state.user_fields, state.finnish_level);
+
     const fieldsFeedback = h("div", { "aria-live": "polite" });
-    const fieldsForm = h("form", { class: "account-form", onsubmit: async event => {
+    const fieldsCount = h("span", { class: "muted small" });
+    const updateFieldsCount = () => {
+      const n = fieldsForm.querySelectorAll("input[name=fields]:checked").length;
+      fieldsCount.textContent = t("account.fields.count", { selected: n, total: state.fields.length });
+    };
+    const setAllFields = checked => () => {
+      for (const input of fieldsForm.querySelectorAll("input[name=fields]")) input.checked = checked;
+      updateFieldsCount();
+    };
+    const fieldsForm = h("form", { class: "fields-form", onsubmit: async event => {
       event.preventDefault();
       const fields = [...fieldsForm.querySelectorAll("input[name=fields]:checked")].map(input => input.value);
       if (!fields.length) {
@@ -69,21 +94,32 @@ register({
         return;
       }
       try {
-        await api("/api/account/fields", { method: "POST", body: { fields, finnish_level: fieldsForm.elements.finnish_level.value } });
+        const level = fieldsForm.elements.finnish_level.value;
+        await api("/api/account/fields", { method: "POST", body: { fields, finnish_level: level } });
         await getState(true);
         await mountNav();          // pages tied to a field follow the chosen fields
+        renderFieldsSummary(fields, level);
         fieldsFeedback.replaceChildren(message(t("account.fields.saved")));
       } catch (error) { fieldsFeedback.replaceChildren(message(error.message, true)); }
     } },
-      h("fieldset", null, h("legend", null, t("account.fields.legend")),
-        h("div", { class: "field-checks" }, ...state.fields.map(field => h("label", { class: "check" },
-          h("input", { type: "checkbox", name: "fields", value: field.id, checked: state.user_fields.includes(field.id) }),
-          ` ${fieldName(field)}`)))),
+      h("fieldset", { class: "fields-picker-group" },
+        h("legend", null, t("account.fields.legend")),
+        h("div", { class: "fields-picker-bar" },
+          fieldsCount,
+          h("span", { class: "fields-picker-actions" },
+            h("button", { type: "button", class: "link small", onclick: setAllFields(true) }, t("account.fields.selectAll")),
+            " · ",
+            h("button", { type: "button", class: "link small", onclick: setAllFields(false) }, t("account.fields.clear")))),
+        h("div", { class: "field-picker" }, ...state.fields.map(field => h("label", { class: "field-pill" },
+          h("input", { type: "checkbox", name: "fields", value: field.id, checked: state.user_fields.includes(field.id), onchange: updateFieldsCount }),
+          h("span", null, fieldName(field)))))),
       h("label", { class: "field" }, t("account.finnish"),
         h("select", { name: "finnish_level" }, LEVELS.map(value =>
           h("option", { value, selected: state.finnish_level === value }, levelName(value))))),
       h("p", { class: "muted small" }, t("account.finnish.help")),
-      h("button", { type: "submit" }, t("account.fields.save")), fieldsFeedback);
+      h("div", { class: "fields-form-actions" }, h("button", { type: "submit" }, t("account.fields.save"))),
+      fieldsFeedback);
+    updateFieldsCount();
 
     const aiFeedback = h("div", { "aria-live": "polite" });
     const aiText = on => (on ? t("account.ai.on") : t("account.ai.off"));
@@ -129,8 +165,7 @@ register({
     const settings = h("section", { class: "card profile-settings", "aria-labelledby": "settings-title" },
       h("h2", { id: "settings-title" }, t("account.settings")),
       preferences,
-      h("div", { id: "profile-fields" }, settingRow(t("account.fields"),
-        `${fieldNames.join(", ") || t("account.fields.none")} · ${t("account.finnishShort", { level: levelName(state.finnish_level) })}`, null, fieldsForm)),
+      h("div", { id: "profile-fields" }, settingRow(t("account.fields"), fieldsSummary, null, fieldsForm)),
       aiRow,
       settingRow(t("account.download"), t("account.download.text"),
         h("a", { class: "btn secondary small", href: "/api/account/export", download: "jobpult-account-data.json" }, t("account.download.button"))));
