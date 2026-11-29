@@ -246,7 +246,7 @@ function askForCode(main, ticket) {
 // A page may name the career fields it belongs to (page.fields, e.g. ["forestry"]).
 // It is then shown only to members who chose one of those fields; other pages are shown to everyone.
 let userFields = [];
-const visiblePages = () => pages.filter(page => !page.fields || page.fields.some(field => userFields.includes(field)));
+const visiblePages = () => pages.filter(page => !page.hidden && (!page.fields || page.fields.some(field => userFields.includes(field))));
 
 // The menu shows sections; a section with several pages gets a row of tabs under the header (#subnav).
 // Profile is reached from the avatar, not the menu. A page in no section is listed under Profile.
@@ -339,15 +339,21 @@ async function show(focusMain = false) {
     if (focusMain) main.focus();
     return;
   }
-  const id = (location.hash.match(/^#\/([\w-]+)/) || [])[1] || "home";
+  let id = (location.hash.match(/^#\/([\w-]+)/) || [])[1] || "home";
+  const st = await getState();
+  if (st.onboarding?.needed && id !== "onboarding") {
+    history.replaceState(null, "", location.pathname + "#/onboarding");
+    id = "onboarding";
+  }
   const shown = visiblePages();
-  const page = shown.find(candidate => candidate.id === id) || shown[0];
+  const page = pages.find(candidate => candidate.id === id && (!candidate.fields || candidate.fields.some(f => userFields.includes(f)))) || shown[0];
   if (!page) return;
+  document.body.classList.toggle("onboarding-state", page.id === "onboarding");
   // The new page is drawn into its own (hidden) container, so content from the page just left can never
   // land in it: that page's reads are aborted, and anything it still draws goes into a discarded container.
   const ticket = navigation.begin();
   pageSignal = ticket.signal;
-  markCurrent(page);
+  if (!page.hidden) markCurrent(page);
   document.title = `${pageTitle(page)} · Jobpult`;
   const view = h("div", { class: "page-view", hidden: true });
   const skeleton = h("div", { class: "page-skeleton", role: "status", "aria-label": t("shell.loading"), hidden: true },

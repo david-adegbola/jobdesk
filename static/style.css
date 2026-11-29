@@ -1053,3 +1053,102 @@ button, .btn, .chip, .tag, .segmented span, #nav a, .subnav a, .trk-stack-open, 
 h1, h2, h3, .setting-text strong, .field, legend, .empty-title { overflow-wrap: break-word; hyphens: auto; }
 .tag { white-space: normal; max-width: 100%; padding-block: 3px; }
 .btn, button { max-width: 100%; }
+
+/* ===== card-based onboarding (#/onboarding) & compact Home CV prompt ===== */
+.onboarding-state .top, .onboarding-state #subnav { display: none; }
+.onboarding-state main { max-width: none; padding: 0; }
+.ob-shell {
+  min-height: 100dvh; max-width: 680px; margin: 0 auto; padding: 20px 16px 40px;
+  display: grid; align-content: center; gap: 16px;
+}
+.ob-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; }
+.ob-brand { font-size: 1.25rem; }
+.ob-brand span { display: inline; }
+.ob-top-right { display: flex; align-items: center; gap: 12px; }
+.ob-step-label { font-variant-numeric: tabular-nums; font-weight: 600; }
+.ob-progress {
+  height: 6px; border-radius: var(--radius-full); background: var(--bg-sunken); overflow: hidden;
+}
+.ob-progress-fill {
+  height: 100%; width: 0; border-radius: var(--radius-full); background: var(--action-primary);
+  transition: width 360ms cubic-bezier(.22, 1, .36, 1);
+}
+.ob-stage { position: relative; }
+.ob-card {
+  display: grid; gap: 16px; padding: 36px 40px; border: 1.5px solid var(--border-subtle);
+  border-radius: var(--radius-xl); background: var(--bg-surface); box-shadow: var(--shadow-raised);
+}
+.ob-card h1 { margin: 0; font-size: clamp(1.75rem, 1.3rem + 1.6vw, 2.35rem); line-height: 1.08; }
+.ob-card h1:focus { outline: none; }
+.ob-card .eyebrow { margin: 0; }
+.ob-lede { margin: 0; max-width: 54ch; font-size: 1rem; }
+.ob-pult { display: flex; justify-content: flex-start; margin-bottom: -4px; }
+.ob-pult img { display: block; width: 124px; height: 124px; object-fit: contain; }
+.ob-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.ob-choice {
+  display: grid; gap: 4px; align-content: start; justify-items: start; text-align: left;
+  padding: 14px 16px; min-height: 76px; border: 1.5px solid var(--border-subtle); border-radius: var(--radius-lg);
+  background: var(--bg-canvas); color: var(--text-primary); font-weight: 400;
+  transition: border-color var(--motion), background var(--motion), transform var(--motion);
+}
+.ob-choice:hover { border-color: var(--border-strong); background: var(--bg-sunken); color: var(--text-primary); }
+.ob-choice strong { font-weight: 700; font-size: .9375rem; }
+.ob-choice.is-selected {
+  border-color: var(--action-primary); background: var(--fit-strength-bg); color: var(--text-primary);
+  box-shadow: inset 0 0 0 1px var(--action-primary);
+}
+.ob-choice.is-selected strong { color: var(--fit-strength-fg); }
+.ob-field-picker { max-height: 290px; overflow-y: auto; padding: 2px; }
+.ob-group { display: grid; gap: 8px; }
+.ob-group-label { font-size: .8125rem; font-weight: 600; color: var(--text-secondary); }
+.ob-chip-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.ob-save-search { margin-right: 0; }
+.ob-cv-form { display: grid; gap: 14px; }
+.ob-summary { margin: 0; }
+.ob-features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.ob-feature {
+  display: grid; gap: 4px; align-content: start; padding: 14px; border-radius: var(--radius-lg);
+  background: var(--bg-sunken); color: var(--text-primary);
+}
+.ob-feature.tone-butter { background: var(--block-butter); color: var(--text-on-block); }
+.ob-feature.tone-lilac { background: var(--block-lilac); color: var(--text-on-block); }
+.ob-feature.tone-green { background: var(--fit-strength-bg); color: var(--fit-strength-fg); }
+.ob-feature strong { font-family: var(--font-display); font-size: 1rem; font-weight: 700; }
+.ob-actions {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  padding-top: 8px; border-top: 1px solid var(--border-subtle);
+}
+.ob-actions-right { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-left: auto; }
+.ob-skip { color: var(--text-secondary); font-size: .875rem; }
+
+/* compact dismissible CV reminder on Home */
+.cv-prompt {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 14px 18px; padding: 18px 20px;
+}
+.cv-prompt-art { flex: none; display: block; }
+.cv-prompt-body { flex: 1 1 200px; min-width: 0; display: grid; gap: 4px; }
+.cv-prompt-body h2 { margin: 0; font-size: 1.125rem; }
+.cv-prompt-body p { margin: 0; }
+.cv-prompt-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .ob-card.is-next { animation: ob-in-next 280ms cubic-bezier(.22, 1, .36, 1) both; }
+  .ob-card.is-prev { animation: ob-in-prev 280ms cubic-bezier(.22, 1, .36, 1) both; }
+  .ob-choice, .ob-stagger { animation: ob-stagger 260ms cubic-bezier(.22, 1, .36, 1) both; animation-delay: calc(var(--i, 0) * 32ms); }
+  .ob-pult img { animation: ob-pult-float 3.6s ease-in-out infinite; }
+  .ob-pult.is-yay img { animation: ob-pult-yay 520ms cubic-bezier(.22, 1.4, .36, 1) both, ob-pult-float 3.6s ease-in-out 520ms infinite; }
+  @keyframes ob-in-next { from { opacity: 0; transform: translateX(18px) scale(.99); } to { opacity: 1; transform: none; } }
+  @keyframes ob-in-prev { from { opacity: 0; transform: translateX(-18px) scale(.99); } to { opacity: 1; transform: none; } }
+  @keyframes ob-stagger { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+  @keyframes ob-pult-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
+  @keyframes ob-pult-yay { 0% { opacity: 0; transform: scale(.82) rotate(-6deg); } 65% { opacity: 1; transform: scale(1.06) rotate(2deg); } 100% { opacity: 1; transform: scale(1) rotate(0); } }
+}
+
+@media (max-width: 600px) {
+  .ob-card { padding: 22px 18px; border-radius: var(--radius-lg); }
+  .ob-pult img { width: 96px; height: 96px; }
+  .ob-choices { grid-template-columns: 1fr; }
+  .ob-features { grid-template-columns: 1fr; }
+  .ob-actions { flex-direction: column-reverse; align-items: stretch; }
+  .ob-actions-right { margin-left: 0; justify-content: flex-end; }
+}

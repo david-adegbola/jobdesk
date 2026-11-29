@@ -1,0 +1,31 @@
+<svg width="218" height="221" viewBox="0 0 218 221" fill="none" xmlns="http://www.w3.org/2000/svg">
+<rect x="65.1754" y="146.273" width="11" height="30" rx="5" transform="rotate(5 65.1754 146.273)" fill="#16140F"/>
+<rect x="133.913" y="152.287" width="11" height="30" rx="5" transform="rotate(5 133.913 152.287)" fill="#16140F"/>
+<ellipse cx="66.5454" cy="176.507" rx="14" ry="6" transform="rotate(5 66.5454 176.507)" fill="#16140F"/>
+<ellipse cx="138.271" cy="182.783" rx="14" ry="6" transform="rotate(5 138.271 182.783)" fill="#16140F"/>
+<g clip-path="url(#clip0_10_51)">
+<rect x="126.59" y="9.92368" width="24" height="12" rx="4" transform="rotate(33 126.59 9.92368)" fill="#FF6B4A"/>
+<rect x="117.201" y="13.3652" width="62" height="48" rx="6" transform="rotate(33 117.201 13.3652)" fill="#FF6B4A"/>
+<rect x="127.178" y="12.6903" width="46" height="14" rx="2" transform="rotate(33 127.178 12.6903)" fill="#FBF7EF"/>
+</g>
+<rect x="48.2391" y="64.4857" width="128" height="86" rx="20" transform="rotate(5 48.2391 64.4857)" fill="#2340D8"/>
+<path d="M37.7543 69.5913L185.191 82.4904L177.321 57.7101L49.808 46.5542L37.7543 69.5913Z" fill="#FFE28A"/>
+<rect x="38.1028" y="65.6065" width="148" height="8" rx="4" transform="rotate(5 38.1028 65.6065)" fill="#E9C65E"/>
+<path d="M78.9721 103.312C86.3107 95.9235 92.952 96.5045 98.896 105.055" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<path d="M118.82 106.798C126.159 99.4097 132.8 99.9907 138.744 108.541" stroke-width="6" stroke-linecap="round" stroke-linejoin="round" stroke="white"/>
+<ellipse opacity="0.6" cx="70.6043" cy="118.641" rx="7" ry="4" transform="rotate(5 70.6043 118.641)" fill="#FF6B4A"/>
+<ellipse opacity="0.6" cx="144.323" cy="125.091" rx="7" ry="4" transform="rotate(5 144.323 125.091)" fill="#FF6B4A"/>
+<rect x="87.0167" y="126.1" width="40" height="16" rx="5" transform="rotate(5 87.0167 126.1)" fill="#FBF7EF"/>
+<rect x="98.4481" y="133.123" width="16" height="4" rx="2" transform="rotate(5 98.4481 133.123)" fill="#16140F"/>
+<rect x="37.4312" y="33.5688" width="10" height="10" rx="2" transform="rotate(-25 37.4312 33.5688)" fill="#FF6B4A"/>
+<rect x="19.4312" y="93.5688" width="10" height="10" rx="2" transform="rotate(-25 19.4312 93.5688)" fill="#3FB56B"/>
+<rect x="193.431" y="43.5688" width="10" height="10" rx="2" transform="rotate(-25 193.431 43.5688)" fill="#CBB8F0"/>
+<rect x="201.431" y="113.569" width="10" height="10" rx="2" transform="rotate(-25 201.431 113.569)" fill="#FF6B4A"/>
+<rect x="27.4312" y="143.569" width="10" height="10" rx="2" transform="rotate(-25 27.4312 143.569)" fill="#FFE28A"/>
+<rect x="177.431" y="3.5688" width="10" height="10" rx="2" transform="rotate(-25 177.431 3.5688)" fill="#3FB56B"/>
+<defs>
+<clipPath id="clip0_10_51">
+<rect width="70" height="60" fill="white" transform="translate(121.558 6.65584) rotate(33)"/>
+</clipPath>
+</defs>
+</svg>

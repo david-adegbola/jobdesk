@@ -571,7 +571,31 @@ def api_state(h, m):
         "classify": CLASSIFY.copy() if user["is_admin"] else None,
         "user": {"id": user["id"], "name": user["name"], "email": user["email"],
                  "is_admin": bool(user["is_admin"]), **db.display_preferences(user["id"])},
+        "onboarding": _onboarding_state(user, preferences, roles),
         "preferences": preferences,
+    }
+
+
+def _onboarding_state(user, preferences, roles):
+    """Whether the member should see the card-based onboarding flow and where they left off.
+    Administrators never see member onboarding; returning members who already chose fields or created a CV
+    before onboarding existed are treated as already onboarded."""
+    raw = preferences.get("onboarding")
+    ob = raw if isinstance(raw, dict) else {}
+    completed_at = ob.get("completed_at") or None
+    step = ob.get("step")
+    if user.get("is_admin") or completed_at:
+        needed = False
+    elif step is None and (preferences.get("fields") or roles):
+        needed = False
+    else:
+        needed = True
+    return {
+        "needed": needed,
+        "step": int(step) if isinstance(step, int) and 0 <= step <= 5 else 0,
+        "completed_at": completed_at,
+        "goals": ob.get("goals") if isinstance(ob.get("goals"), dict) else {},
+        "cv_reminder_dismissed": bool(ob.get("cv_reminder_dismissed")),
     }
 
 
@@ -1037,6 +1061,82 @@ def api_update_account_display(h, m):
     except ValueError as error:
         return h.error(400, str(error))
     return db.display_preferences(h.user["id"])
+
+
+@route("POST", "/api/account/onboarding")
+def api_update_account_onboarding(h, m):
+    """Save progress through the card-based onboarding flow, resume state, goals and completion."""
+    body = h.json()
+    if not isinstance(body, dict) or not (
+        {"step", "finnish_level", "fields", "goals", "complete", "reset", "cv_reminder_dismissed"} & body.keys()
+    ):
+        return h.error(400, "Send onboarding progress to save.")
+    preferences = {**user_preferences(h.user)}
+    ob = dict(preferences.get("onboarding")) if isinstance(preferences.get("onboarding"), dict) else {}
+
+    if body.get("reset") is True:
+        ob = {"step": 0, "completed_at": None, "goals": ob.get("goals") if isinstance(ob.get("goals"), dict) else {}}
+        preferences["onboarding"] = ob
+        db.update_user_preferences(h.user["id"], preferences)
+        return _onboarding_state(h.user, preferences, cv_roles(h.user["id"]))
+
+    if "step" in body:
+        step = body["step"]
+        if isinstance(step, bool) or not isinstance(step, int) or not (0 <= step <= 5):
+            return h.error(400, "Invalid onboarding step.")
+        ob["step"] = step
+
+    if "finnish_level" in body:
+        level = body["finnish_level"]
+        if level not in FINNISH_LEVELS:
+            return h.error(400, "Choose your Finnish level.")
+        preferences["finnish_level"] = level
+
+    if "fields" in body:
+        fields = body["fields"]
+        if (not isinstance(fields, list) or not fields
+                or not all(isinstance(i, str) and i in scraper.TAXONOMY.by_id for i in fields)):
+            return h.error(400, "Choose at least one field.")
+        preferences["fields"] = [i for i in scraper.TAXONOMY.field_ids() if i in fields]
+
+    if "goals" in body:
+        goals = body["goals"]
+        if not isinstance(goals, dict):
+            return h.error(400, "Invalid job preferences.")
+        levels = goals.get("levels", [])
+        types = goals.get("types", [])
+        modes = goals.get("modes", [])
+        region = goals.get("region", "")
+        no_finnish = goals.get("no_finnish", False)
+        region_codes = {r["code"] for r in core_places.load().regions}
+        if (not isinstance(levels, list) or not all(x in jobmeta.LEVELS for x in levels)
+                or not isinstance(types, list) or not all(x in jobmeta.EMPLOYMENT_TYPES for x in types)
+                or not isinstance(modes, list) or not all(x in jobmeta.WORK_MODES for x in modes)
+                or not isinstance(region, str) or (region and region not in region_codes)
+                or not isinstance(no_finnish, bool)):
+            return h.error(400, "Invalid job preferences.")
+        ob["goals"] = {
+            "levels": [x for x in jobmeta.LEVELS if x in levels],
+            "types": [x for x in jobmeta.EMPLOYMENT_TYPES if x in types],
+            "modes": [x for x in jobmeta.WORK_MODES if x in modes],
+            "region": region,
+            "no_finnish": no_finnish,
+        }
+
+    if "cv_reminder_dismissed" in body:
+        if not isinstance(body["cv_reminder_dismissed"], bool):
+            return h.error(400, "Choose on or off.")
+        ob["cv_reminder_dismissed"] = body["cv_reminder_dismissed"]
+
+    if body.get("complete") is True:
+        if not preferences.get("fields") or preferences.get("finnish_level") not in FINNISH_LEVELS:
+            return h.error(400, "Choose your fields and Finnish level before finishing setup.")
+        ob["completed_at"] = db.now()
+        ob["step"] = 5
+
+    preferences["onboarding"] = ob
+    db.update_user_preferences(h.user["id"], preferences)
+    return _onboarding_state(h.user, preferences, cv_roles(h.user["id"]))
 
 
 # ---------------------------------------------------------------- shortlist: many ads at once

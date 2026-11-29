@@ -10,5 +10,6 @@ import "./pages/tracker.js";
 import "./pages/study.js";
 import "./pages/cvs.js";
 import "./pages/account.js";
+import "./pages/onboarding.js";
 
 start();
