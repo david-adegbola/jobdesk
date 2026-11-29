@@ -198,6 +198,12 @@ def parse_tex_cv(text, path=""):
             elif "email" in lbl or "sähköposti" in lbl:
                 content["email"] = val
             elif "link" in lbl:
+                hrefs = re.findall(r"\\href\{([^}]*)\}\{([^}]*)\}", raw_val)
+                if hrefs:
+                    val = "\n".join(
+                        f"{_clean_latex(text)}: {url.strip()}" if _clean_latex(text) else url.strip()
+                        for url, text in hrefs
+                    )
                 content["links"] = (content["links"] + "\n" if content["links"] else "") + val
 
     # Split into \section{...} blocks

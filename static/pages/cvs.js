@@ -100,13 +100,12 @@ register({
     const startNew = () => leave(() => { editor = createEditorState(example, "create"); editor.fromExample = true; draw(); });
 
     function versionsList() {
-      const order = [...cvs].sort((a, b) => (b.id === roles.master) - (a.id === roles.master) || roles.tailored.has(a.id) - roles.tailored.has(b.id));
+      const order = [...cvs].sort((a, b) => roles.tailored.has(a.id) - roles.tailored.has(b.id));
       return h("nav", { class: "cv-versions", "aria-label": t("cv.yours") },
         h("p", { class: "overline" }, t("cv.yours")),
         order.map(cv => h("button", { type: "button", class: "cv-version", "aria-current": editor?.id === cv.id ? "true" : null,
           "data-focus": `cv-edit:${cv.id}`, onclick: () => leave(() => { editor = createEditorState(cv, "edit"); draw(); }) },
           h("span", { class: "cv-version-title" }, h("strong", null, cv.title),
-            cv.id === roles.master ? h("span", { class: "tag strength" }, t("cv.main")) : "",
             roles.tailored.has(cv.id) ? h("span", { class: "tag ai" }, t("cv.tailored")) : ""),
           h("span", { class: "muted small" }, t("cv.versionMeta", { language: langName(cv.language), when: updated(cv.updated_at) })))),
         h("button", { type: "button", class: "secondary", "data-focus": "cv-create", onclick: startNew }, t("cv.new")),
@@ -224,8 +223,7 @@ register({
       } },
         h("div", { class: "cv-editor-head" },
           h("h2", { tabindex: "-1" }, current.mode === "edit" ? current.title
-            : current.mode === "copy" ? t("cv.copyOf", { title: current.title.replace(` ${t("cv.copySuffix")}`, "") }) : t("cv.newTitle")),
-          current.mode === "edit" && current.id === roles.master ? h("span", { class: "tag strength" }, t("cv.mainCv")) : ""),
+            : current.mode === "copy" ? t("cv.copyOf", { title: current.title.replace(` ${t("cv.copySuffix")}`, "") }) : t("cv.newTitle"))),
         current.mode === "copy" ? h("p", { class: "muted" }, t("cv.copyNote")) : "",
         current.fromExample ? h("p", { class: "cv-note" }, t("cv.exampleDraft")) : "",
         current.fromPlan ? h("p", { class: "cv-note" }, (typeof current.fromPlan === "string"

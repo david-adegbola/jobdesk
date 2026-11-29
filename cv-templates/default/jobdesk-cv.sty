@@ -34,61 +34,67 @@
 \fi
 
 \RequirePackage{libertine}                 % Linux Libertine (text) and Biolinum (titles)
-\RequirePackage[a4paper,top=1.6cm,bottom=2.2cm,left=1.8cm,right=1.8cm,footskip=1cm]{geometry}
+\RequirePackage[a4paper,top=1.3cm,bottom=1.5cm,left=1.5cm,right=1.5cm,footskip=0.8cm]{geometry}
 \RequirePackage[dvipsnames]{xcolor}
 \RequirePackage{tikz}
 \RequirePackage{titlesec}
 \RequirePackage{enumitem}
 \RequirePackage{fancyhdr}
 \RequirePackage{lastpage}
+\RequirePackage{refcount}
 \RequirePackage[hidelinks,pdfusetitle,unicode]{hyperref}
 \RequirePackage{ragged2e}
 
 \definecolor{cvlink}{RGB}{26,72,170}
-\definecolor{cvtagback}{RGB}{226,234,247}
-\definecolor{cvtagtext}{RGB}{52,86,150}
+\definecolor{cvtagback}{RGB}{225,236,244}
+\definecolor{cvtagtext}{RGB}{88,115,159}
 \definecolor{cvrule}{gray}{0.25}
 \hypersetup{colorlinks=true,urlcolor=cvlink,linkcolor=cvlink}
 
 \setlength{\parindent}{0pt}
-\setlength{\parskip}{0pt}
-\linespread{1.04}
+\setlength{\parskip}{1pt}
+\linespread{1.02}
+\AtBeginDocument{\small}
 \pagestyle{fancy}
 \fancyhf{}
 \renewcommand{\headrulewidth}{0pt}
-\renewcommand{\footrulewidth}{0.4pt}
+\renewcommand{\footrulewidth}{0pt}
 \newcommand{\cv@footname}{}
-\fancyfoot[L]{\small\cv@footname}
-\fancyfoot[C]{\small\cv@page~\thepage~\cv@of~\pageref*{LastPage}}
-\fancyfoot[R]{\small\today}
+\newcommand{\cv@footrole}{}
+\newcommand{\cv@ifmultipage}[1]{\ifnum\getpagerefnumber{LastPage}>1\relax #1\fi}
+\renewcommand{\footrule}{\cv@ifmultipage{\hrule width\headwidth height 0.4pt\vskip 2pt}}
+\fancyfoot[L]{\cv@ifmultipage{\footnotesize\cv@footname}}
+\fancyfoot[C]{\cv@ifmultipage{\footnotesize\cv@page~\thepage~\cv@of~\pageref*{LastPage}}}
+\fancyfoot[R]{\cv@ifmultipage{\footnotesize\cv@footrole}}
 
 % Header: the name in large small capitals, the target role under it, then a rule
 \newcommand{\cvname}[2]{%
   \gdef\cv@footname{#1}%
+  \gdef\cv@footrole{#2}%
   \begin{center}
     {\Huge\scshape #1\par}
-    \ifx\relax#2\relax\else\vspace{2pt}{\Large #2\par}\fi
+    \ifx\relax#2\relax\else\vspace{2pt}{\large #2\par}\fi
   \end{center}
-  \vspace{-4pt}{\color{cvrule}\hrule height 0.5pt}\vspace{6pt}}
+  \vspace{-4pt}{\color{cvrule}\hrule height 0.5pt}\vspace{4pt}}
 
 % Rows with a label column (right-aligned small capitals) and the text beside it; rows break across pages
-\newlength{\cvlabelwidth}\setlength{\cvlabelwidth}{3.3cm}
+\newlength{\cvlabelwidth}\setlength{\cvlabelwidth}{3.2cm}
 \newlist{cvrowlist}{description}{1}
-\setlist[cvrowlist]{leftmargin=\dimexpr\cvlabelwidth+10pt\relax,labelwidth=\cvlabelwidth,labelsep=10pt,
-  align=right,font=\normalfont\small\scshape,itemsep=3pt,topsep=2pt,parsep=2pt}
+\setlist[cvrowlist]{leftmargin=\dimexpr\cvlabelwidth+5pt\relax,labelwidth=\cvlabelwidth,labelsep=5pt,
+  align=right,font=\normalfont\small\scshape,itemsep=2pt,topsep=1pt,parsep=1pt}
 \newenvironment{cvrows}{\begin{cvrowlist}}{\end{cvrowlist}}
 \newcommand{\cvrow}[2]{\item[#1]#2}
 
 % Section titles: small capitals with a full-width rule underneath
-\titleformat{\section}{\Large\scshape}{}{0pt}{}[{\color{cvrule}\titlerule}]
-\titlespacing*{\section}{0pt}{12pt}{4pt}
+\titleformat{\section}{\large\scshape}{}{0pt}{}[{\color{cvrule}\titlerule}]
+\titlespacing*{\section}{0pt}{8pt}{3pt}
 \newcommand{\cvsection}[1]{\section*{#1}}
 
 \newcommand{\cvjob}[2]{{\sffamily\bfseries #1}\ifx\relax#2\relax\else\cv@at\ {\sffamily\bfseries #2}\fi}
-\newcommand{\cvtag}[1]{\tikz[baseline=(t.base)]\node[fill=cvtagback,text=cvtagtext,rounded corners=1.5pt,
-  inner xsep=3pt,inner ysep=1.5pt,font=\small](t){#1};\hspace{3pt}\allowbreak}
-\newcommand{\cvtags}[1]{\par\vspace{3pt}{\RaggedRight #1\par}}
-\newcommand{\cventrygap}{\vspace{6pt}}
+\newcommand{\cvtag}[1]{\tikz[baseline=(t.base)]\node[fill=cvtagback,text=cvtagtext,rounded corners=2pt,
+  inner xsep=3pt,inner ysep=1.5pt,font=\footnotesize](t){#1};\hspace{2.5pt}\allowbreak}
+\newcommand{\cvtags}[1]{\par\vspace{2pt}{\RaggedRight #1\par}}
+\newcommand{\cventrygap}{\vspace{4pt}}
 
 % Cover letters: the same header (name, the job applied for), the contact details on one line under the rule
 \newcommand{\cvletterhead}[3]{%
