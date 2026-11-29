@@ -1019,6 +1019,50 @@ class JobApiTests(unittest.TestCase):
         self.assertIsNotNone(db.get_user(1))
         self.assertIsNotNone(db.get_user(admin["id"]))
 
+    def test_invitation_code_login_until_smtp_is_configured(self):
+        # Disabled when email backend is memory/smtp
+        status, err = self.request("POST", "/api/auth/invite",
+                                   {"email": "new@example.test", "name": "New", "invite": "abc"}, headers={"Cookie": ""})
+        self.assertEqual(status, 400)
+        self.assertEqual(err["code"], "auth.invite_disabled")
+
+        with patch.dict("os.environ", {"JOBDESK_EMAIL_BACKEND": "log"}):
+            status, cfg = self.request("GET", "/api/auth/config", headers={"Cookie": ""})
+            self.assertEqual((status, cfg["invite_login"]), (200, True))
+            codes, _ = server.create_invitations(3, 7)
+
+            # New user without name is rejected cleanly
+            status, err = self.request("POST", "/api/auth/invite",
+                                       {"email": "invitee@example.test", "invite": codes[0]}, headers={"Cookie": ""})
+            self.assertEqual((status, err["code"]), (400, "auth.name_needed"))
+
+            # New user with valid invite creates account and signs in immediately
+            status, data, headers = self.request("POST", "/api/auth/invite",
+                                                 {"email": "invitee@example.test", "name": "Invitee", "invite": codes[0]},
+                                                 headers={"Cookie": ""}, include_headers=True)
+            self.assertEqual(status, 200)
+            self.assertEqual(data["user"]["email"], "invitee@example.test")
+            self.assertIn("jobdesk_session=", headers["Set-Cookie"])
+
+            # Reusing the same invite code fails
+            status, err = self.request("POST", "/api/auth/invite",
+                                       {"email": "invitee@example.test", "invite": codes[0]}, headers={"Cookie": ""})
+            self.assertEqual((status, err["code"]), (400, "auth.invite_invalid"))
+
+            # Existing user can sign in with a fresh invite code
+            status, data, headers = self.request("POST", "/api/auth/invite",
+                                                 {"email": "invitee@example.test", "invite": codes[1]},
+                                                 headers={"Cookie": ""}, include_headers=True)
+            self.assertEqual(status, 200)
+            self.assertIn("jobdesk_session=", headers["Set-Cookie"])
+
+            # Admin still requires TOTP authenticator code
+            db.create_admin("admin-inv@example.test", "Admin Inv", "JBSWY3DPEHPK3PXPJBSWY3DPEHPK3PXP")
+            status, data = self.request("POST", "/api/auth/invite",
+                                        {"email": "admin-inv@example.test", "invite": codes[2]}, headers={"Cookie": ""})
+            self.assertEqual(status, 200)
+            self.assertTrue(data["needs_code"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -29,6 +29,8 @@ CATALOGUE = [
     ("auth.code_attempts", "Too many wrong codes. Ask for a new link."),
     ("auth.code_wrong", "That code didn't work. Check the time on your phone and enter the newest code."),
     ("auth.invite_invalid", "That invitation is invalid, expired or already used."),
+    ("auth.invite_disabled", "Invitation code sign-in is disabled; use the sign-in link."),
+    ("auth.name_needed", "Enter your name to create an account."),
     ("auth.account_exists", "An account with that email already exists."),
     ("account.closed", "This account is closed."),
     ("account.confirm_email", "Type your email address exactly to confirm."),

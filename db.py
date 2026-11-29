@@ -934,6 +934,26 @@ def create_invitation(created_by, token, expires_at):
         )
 
 
+def use_invitation(invite_token, user_id):
+    """Consume a valid, unused, unexpired invitation code for an existing member. Returns True if consumed."""
+    if not invite_token:
+        return False
+    now_iso = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    with connect() as conn:
+        conn.execute("BEGIN IMMEDIATE")
+        row = conn.execute(
+            "SELECT id FROM invitations WHERE token_hash=? AND used_by IS NULL AND expires_at>?",
+            (_hash_token(invite_token), now_iso),
+        ).fetchone()
+        if not row:
+            return False
+        conn.execute(
+            "UPDATE invitations SET used_by=?, used_at=? WHERE id=? AND used_by IS NULL",
+            (user_id, now_iso, row["id"]),
+        )
+        return True
+
+
 def list_invitations(created_by):
     with connect() as conn:
         rows = conn.execute(

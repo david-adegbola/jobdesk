@@ -64,7 +64,7 @@ def route(method, pattern):
 
 CV_CONTENT_FIELDS = {
     "target_role", "full_name", "email", "phone", "location", "summary", "education",
-    "experience", "skills", "projects", "hobbies", "certifications", "languages", "links",
+    "experience", "skills", "projects", "hobbies", "references", "certifications", "languages", "links",
 }
 EMAIL_RE = re.compile(r"[^@\s]+@[^@\s]+\.[^@\s]+")
 BODY_ERROR = "The request body must be a JSON object."
@@ -255,10 +255,62 @@ def api_auth_me(h, m):
     return {"user": _account_user(h.user) if h.user else None}
 
 
+def _invite_login_enabled():
+    """Use invitation-code sign-in while magic-link SMTP is not configured (JOBDESK_EMAIL_BACKEND=log)."""
+    return mailer.backend() == "log"
+
+
 @route("GET", "/api/auth/config")
 def api_auth_config(h, m):
     """What the sign-in page needs to know before anyone is signed in."""
-    return {"open_signup": config.OPEN_SIGNUP, "dev_email": mailer.backend() == "log"}
+    return {
+        "open_signup": config.OPEN_SIGNUP,
+        "dev_email": mailer.backend() == "log",
+        "invite_login": _invite_login_enabled(),
+    }
+
+
+@route("POST", "/api/auth/invite")
+def api_auth_invite(h, m):
+    """Sign in or create an account with an invitation code (used while magic-link SMTP is not configured)."""
+    if not _invite_login_enabled():
+        return h.error(400, "Invitation code sign-in is disabled; use the sign-in link.")
+    body = h.json()
+    if not isinstance(body, dict):
+        return h.error(400, "Enter your email address.")
+    email, name, invite = (body.get(key, "") if isinstance(body.get(key, ""), str) else None
+                           for key in ("email", "name", "invite"))
+    if email is None or name is None or invite is None:
+        return h.error(400, "Enter your email address.")
+    email, name, invite = email.strip().lower(), name.strip(), invite.strip()
+    if not EMAIL_RE.fullmatch(email) or len(email) > 254 or len(name) > 100 or len(invite) > 128:
+        return h.error(400, "Enter a valid email address (and a name of up to 100 characters).")
+    if not invite:
+        return h.error(400, "That invitation is invalid, expired or already used.")
+    if not _allowed("ip:" + client_ip(h), LINK_LIMIT_PER_IP) or not _allowed("email:" + email, LINK_LIMIT_PER_EMAIL):
+        return h.error(429, "Too many sign-in emails requested. Try again in an hour.")
+    user = db.get_user_by_email(email)
+    if user is None:
+        if not name:
+            return h.error(400, "Enter your name to create an account.")
+        try:
+            user_id = db.create_user(name, email, invite)
+        except ValueError as error:
+            return h.error(400, str(error))
+        user = db.get_user(user_id)
+    else:
+        if not user["is_active"]:
+            return h.error(400, "This account is closed.")
+        if not db.use_invitation(invite, user["id"]):
+            return h.error(400, "That invitation is invalid, expired or already used.")
+    if user["is_admin"]:
+        if not db.totp_secret(user["id"]):
+            return h.error(403, "This administrator account has no authenticator set up. Create the administrator "
+                                "again with scripts/create_admin.py.")
+        return {"needs_code": True, "ticket": _new_totp_ticket(user["id"])}
+    _set_login_cookie(h, user["id"])
+    h.user = user
+    return {"user": _account_user(user)}
 
 
 SENT = "If that address can receive email, a sign-in link is on its way. It works once, for 15 minutes."
@@ -2556,7 +2608,7 @@ class Handler(BaseHTTPRequestHandler):
             morsel = cookie.get("jobdesk_session")
             self.session_token = morsel.value if morsel else ""
             self.user = auth.session_user(self.session_token)
-            public_auth = {"/api/auth/me", "/api/auth/config", "/api/auth/link", "/api/auth/verify", "/api/auth/code"}
+            public_auth = {"/api/auth/me", "/api/auth/config", "/api/auth/link", "/api/auth/invite", "/api/auth/verify", "/api/auth/code"}
             if path not in public_auth and not path.startswith("/api/employers/") and not self.user:
                 return self.send(401, {"error": "Sign in to continue."})
         for meth, pattern, fn in ROUTES:

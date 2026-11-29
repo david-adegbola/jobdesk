@@ -120,10 +120,11 @@ function renderLogin(main) {
   document.title = `${t("auth.signIn.title")} · Jobpult`;
   const feedback = h("div", { "aria-live": "polite" });
   let signup = false;
-  let authConfig = { open_signup: true, dev_email: false };
+  let authConfig = { open_signup: true, dev_email: false, invite_login: false };
   const card = h("section", { class: "auth-card" });
 
   function draw() {
+    const inviteMode = Boolean(authConfig.invite_login);
     const form = h("form", { class: "auth-form", onsubmit: async event => {
       event.preventDefault();
       const body = { ...Object.fromEntries(new FormData(form).entries()), language: lang() };
@@ -131,6 +132,12 @@ function renderLogin(main) {
       button.disabled = true;
       feedback.replaceChildren();
       try {
+        if (inviteMode) {
+          const result = await api("/api/auth/invite", { method: "POST", body });
+          if (result.needs_code) return askForCode(main, result.ticket);
+          await signedIn(result.user);
+          return;
+        }
         const result = await api("/api/auth/link", { method: "POST", body });
         form.replaceWith(h("div", null,
           message(errorText(result)),
@@ -145,9 +152,11 @@ function renderLogin(main) {
         h("input", { name: "name", autocomplete: "name", required: true, maxlength: 100 })) : "",
       h("label", { class: "field" }, t("auth.email"),
         h("input", { name: "email", type: "email", autocomplete: "email", required: true, maxlength: 254 })),
-      signup && !authConfig.open_signup ? h("label", { class: "field" }, t("auth.invite"),
+      (inviteMode || (signup && !authConfig.open_signup)) ? h("label", { class: "field" }, t("auth.invite"),
         h("input", { name: "invite", autocomplete: "off", required: true, maxlength: 128 })) : "",
-      h("button", { type: "submit" }, signup ? t("auth.sendCreate") : t("auth.sendSignIn")));
+      h("button", { type: "submit" }, inviteMode
+        ? (signup ? t("auth.create.submit") : t("auth.signIn.submit"))
+        : (signup ? t("auth.sendCreate") : t("auth.sendSignIn"))));
     // The card is redrawn when the sign-up settings arrive: keep the same toggles, and focus on them
     const current = card.querySelector(".public-prefs") || toggles;      // the theme button may have redrawn them
     const focused = current.contains(document.activeElement) ? document.activeElement : null;
@@ -155,7 +164,9 @@ function renderLogin(main) {
       current,                        // the header is hidden on this page, so language and theme sit here
       h("p", { class: "eyebrow" }, t("auth.eyebrow")),
       h("h1", null, signup ? t("auth.create.title") : t("auth.signIn.title")),
-      h("p", { class: "muted" }, signup ? t("auth.create.lede") : t("auth.signIn.lede")),
+      h("p", { class: "muted" }, inviteMode
+        ? (signup ? t("auth.create.ledeInvite") : t("auth.signIn.ledeInvite"))
+        : (signup ? t("auth.create.lede") : t("auth.signIn.lede"))),
       feedback, form,
       h("button", { class: "secondary auth-switch", type: "button", onclick: () => {
         signup = !signup;
