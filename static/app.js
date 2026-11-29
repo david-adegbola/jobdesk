@@ -9,6 +9,7 @@ import "./pages/draft.js";
 import "./pages/tracker.js";
 import "./pages/study.js";
 import "./pages/cvs.js";
+import "./pages/cv_studio.js";
 import "./pages/account.js";
 import "./pages/onboarding.js";
 

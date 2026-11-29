@@ -49,3 +49,5 @@ OPEN_SIGNUP = os.environ.get("JOBDESK_OPEN_SIGNUP", "1") == "1"
 PUBLIC_URL = os.environ.get("JOBDESK_PUBLIC_URL", "http://localhost:8765").rstrip("/")
 # Pilot cost guard: AI checks per member per day on the Shortlist page
 AI_DAILY_LIMIT = int(os.environ.get("JOBDESK_AI_DAILY_LIMIT", "200"))
+# Optional fine-grained GitHub PAT (Contents: read-only) for the admin CV repository sync; never logged or exposed.
+CV_GITHUB_TOKEN = os.environ.get("JOBDESK_CV_GITHUB_TOKEN", "").strip()

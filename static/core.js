@@ -246,7 +246,9 @@ function askForCode(main, ticket) {
 // A page may name the career fields it belongs to (page.fields, e.g. ["forestry"]).
 // It is then shown only to members who chose one of those fields; other pages are shown to everyone.
 let userFields = [];
-const visiblePages = () => pages.filter(page => !page.hidden && (!page.fields || page.fields.some(field => userFields.includes(field))));
+const canSeePage = page => (!page.adminOnly || currentUser?.is_admin)
+  && (!page.fields || page.fields.some(field => userFields.includes(field)));
+const visiblePages = () => pages.filter(page => !page.hidden && canSeePage(page));
 
 // The menu shows sections; a section with several pages gets a row of tabs under the header (#subnav).
 // Profile is reached from the avatar, not the menu. A page in no section is listed under Profile.
@@ -262,7 +264,7 @@ const SECTIONS = [
   { id: "discover", pages: ["jobs"] },
   { id: "myjobs", pages: ["myjobs", "shortlist"] },
   { id: "applications", short: true, pages: ["tracker", "prepare", "draft"] },
-  { id: "cv", pages: ["cvs"] },
+  { id: "cv", pages: ["cvs", "cvstudio"] },
   { id: "profile", pages: ["account", "study"], avatar: true },
 ];
 const sectionOf = id => SECTIONS.find(s => s.pages.includes(id)) || SECTIONS.find(s => s.id === "profile");
@@ -346,7 +348,7 @@ async function show(focusMain = false) {
     id = "onboarding";
   }
   const shown = visiblePages();
-  const page = pages.find(candidate => candidate.id === id && (!candidate.fields || candidate.fields.some(f => userFields.includes(f)))) || shown[0];
+  const page = pages.find(candidate => candidate.id === id && canSeePage(candidate)) || shown[0];
   if (!page) return;
   document.body.classList.toggle("onboarding-state", page.id === "onboarding");
   // The new page is drawn into its own (hidden) container, so content from the page just left can never

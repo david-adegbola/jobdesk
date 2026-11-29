@@ -247,6 +247,7 @@ register({
           title: t("cv.previewPdf.help") }, t("cv.previewPdf")),
         h("a", { class: "btn secondary", href: `/api/cvs/${current.id}/formatted.pdf?download=1`,
           title: t("cv.downloadPdf.help") }, t("cv.downloadPdf")),
+        h("a", { class: "btn secondary", href: `/api/cvs/${current.id}/formatted.docx` }, t("cv.downloadDocx")),
         h("button", { type: "button", class: "secondary", "data-focus": `cv-copy:${current.id}`, onclick: () => leave(() => {
           editor = createEditorState({ ...current, id: undefined, title: `${current.title} ${t("cv.copySuffix")}` }, "copy"); draw();
         }) }, t("cv.makeCopy")),

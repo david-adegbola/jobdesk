@@ -27,6 +27,7 @@ sys.path.insert(0, str(APP))
 
 import config
 import base64     # noqa: E402
+import cv_docx   # noqa: E402
 import cv_latex  # noqa: E402
 import cv_pdf    # noqa: E402
 import auth     # noqa: E402
@@ -42,7 +43,7 @@ import mailer   # noqa: E402
 import messages  # noqa: E402
 import tasks    # noqa: E402
 from core import fields as core_fields  # noqa: E402
-from core import batch, documents, draft, finnish, fit, jobmeta, jobpage, llm, rank  # noqa: E402
+from core import batch, cv_intelligence, cv_repo, documents, draft, finnish, fit, jobmeta, jobpage, llm, rank  # noqa: E402
 from core import places as core_places  # noqa: E402
 from core import totp  # noqa: E402
 
@@ -492,6 +493,28 @@ def api_build_user_cv(h, m):
         {"Content-Disposition": f'{disposition}; filename="{cv_pdf.download_name(cv)}"',
          "Cache-Control": "private, no-store"},
     )
+
+
+@route("GET", r"/api/cvs/(\d+)/formatted\.docx")
+def api_build_user_cv_docx(h, m):
+    cv = db.get_cv(int(m.group(1)), h.user["id"])
+    if not cv:
+        return h.error(404, "CV not found.")
+    docx = cv_docx.build_cv_docx(cv)
+    return (
+        docx,
+        "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        {"Content-Disposition": f'attachment; filename="{cv_docx.docx_filename(cv)}"',
+         "Cache-Control": "private, no-store"},
+    )
+
+
+@route("GET", r"/api/cvs/(\d+)/revisions")
+def api_cv_revisions(h, m):
+    cv = db.get_cv(int(m.group(1)), h.user["id"])
+    if not cv:
+        return h.error(404, "CV not found.")
+    return {"cv_id": cv["id"], "revisions": db.list_cv_revisions(h.user["id"], cv["id"])}
 
 
 def _validated_cv(body):
@@ -969,6 +992,7 @@ def api_add_job(h, m):
         {**fields, "source": "Community"}, "general", ()), meta=scraper.job_meta(fields))
     if not (existing or {}).get("status"):
         db.set_status(job_id, "Saved", {}, h.user["id"])     # it appears under Saved in My jobs and the Tracker
+    _maybe_queue_cv_match(h.user, job_id)
     return {"id": job_id, "existing": bool(existing)}
 
 
@@ -1015,6 +1039,8 @@ def api_job_status(h, m):
         return h.error(400, str(err))
     if app_id and cv_id is not None:
         db.update_application(app_id, {"cv_role": f"cv-{int(cv_id)}", "employer_link": ""}, h.user["id"])
+    if status == "Saved":
+        _maybe_queue_cv_match(h.user, job_id)
     return {"application_id": app_id}
 
 
@@ -1538,6 +1564,258 @@ def _run_documents_task(user_id, payload):
 
 
 tasks.register(DOCS_TASK, _run_documents_task)
+
+
+# ---------------------------------------------------------------- admin CV repo sync & intelligent CV studio
+
+CV_MATCH_TASK = "cv_match"
+
+
+def _effective_github_token(user_id):
+    """Return (token, source) where source is 'env', 'saved', or 'none'. Never logged or exposed to clients."""
+    if config.CV_GITHUB_TOKEN:
+        return config.CV_GITHUB_TOKEN, "env"
+    repo = db.get_cv_repo(user_id, include_token=True)
+    if repo and repo.get("token"):
+        return repo["token"], "saved"
+    return "", "none"
+
+
+def _maybe_queue_cv_match(user, job_id):
+    """Automatically queue CV matching when an admin saves a job and has a connected CV repository."""
+    if not user or not user.get("is_admin"):
+        return False
+    repo = db.get_cv_repo(user["id"])
+    if not repo:
+        return False
+    source_cvs = db.list_synced_cvs(user["id"])
+    if not source_cvs:
+        return False
+    db.upsert_job_cv_recommendation(user["id"], job_id, status="pending", error="")
+    tasks.submit(user["id"], CV_MATCH_TASK, f"cv-match:{user['id']}:{job_id}", {"job_id": job_id})
+    return True
+
+
+def _run_cv_match_task(user_id, payload):
+    job_id = int(payload["job_id"])
+    job = db.get_job(job_id, user_id)
+    if not job:
+        db.upsert_job_cv_recommendation(user_id, job_id, status="failed", error="No such job.")
+        return
+    db.upsert_job_cv_recommendation(user_id, job_id, status="analyzing", error="")
+    if not (job.get("ad_text") or "").strip() and job.get("url") and scraper.is_public_http_url(job["url"]):
+        fetched = scraper.fetch_ad_text(job["url"])
+        if fetched:
+            db.update_job_ad_text(job_id, fetched)
+            job = db.get_job(job_id, user_id) or job
+    source_cvs = db.list_synced_cvs(user_id) or db.list_cvs(user_id)
+    if not source_cvs:
+        db.upsert_job_cv_recommendation(user_id, job_id, status="failed", error="Sync your CV repository first.")
+        return
+    repo = db.get_cv_repo(user_id) or {}
+    try:
+        result = cv_intelligence.analyze_job_and_match(job, source_cvs, supporting=repo.get("supporting"))
+    except Exception as err:
+        db.upsert_job_cv_recommendation(user_id, job_id, status="failed", error=str(err)[:200])
+        raise tasks.TaskError(str(err)[:200]) from err
+
+    existing_rec = db.get_job_cv_recommendation(user_id, job_id)
+    draft_cv_id = existing_rec["draft_cv_id"] if existing_rec else None
+    if result.get("draft_cv"):
+        draft = result["draft_cv"]
+        # Keep generated drafts strictly separate from original synced source CVs
+        source_ids = {c["id"] for c in db.list_synced_cvs(user_id)}
+        update_id = draft_cv_id if (draft_cv_id and draft_cv_id not in source_ids and db.get_cv(draft_cv_id, user_id)) else None
+        draft_cv_id = db.save_cv(user_id, draft["title"], draft["language"], draft["content"], update_id)
+        db.add_cv_revision(
+            user_id, draft_cv_id, "tailored_draft", draft["content"],
+            note=f"{result['action']} for {job.get('title', 'job')} ({job.get('company', '')})".strip(),
+        )
+    db.upsert_job_cv_recommendation(
+        user_id, job_id,
+        status="ready",
+        action=result["action"],
+        recommended_cv_id=result["recommended_cv_id"],
+        draft_cv_id=draft_cv_id,
+        score=result["score"],
+        reasoning=result["reasoning"],
+        method=result["method"],
+        error="",
+    )
+
+
+tasks.register(CV_MATCH_TASK, _run_cv_match_task)
+
+
+@route("GET", "/api/admin/cv-studio")
+def api_admin_cv_studio(h, m):
+    if not h.user["is_admin"]:
+        return h.error(403, "Administrator access is required.")
+    uid = h.user["id"]
+    repo = db.get_cv_repo(uid)
+    _, token_source = _effective_github_token(uid)
+    if repo:
+        repo["token_source"] = token_source
+        repo["has_token"] = token_source != "none"
+    source_cvs = db.list_synced_cvs(uid)
+    all_cvs = {c["id"]: c for c in db.list_cvs(uid)}
+    recs = {r["job_id"]: r for r in db.list_job_cv_recommendations(uid)}
+    apps = db.list_applications(uid)
+    jobs_out = []
+    for a in apps:
+        jid = a["job_id"]
+        rec = recs.get(jid)
+        draft_cv = all_cvs.get(rec["draft_cv_id"]) if (rec and rec.get("draft_cv_id")) else None
+        rec_cv = all_cvs.get(rec["recommended_cv_id"]) if (rec and rec.get("recommended_cv_id")) else None
+        app_cv = all_cvs.get(rec["approved_cv_id"]) if (rec and rec.get("approved_cv_id")) else None
+        jobs_out.append({
+            "job_id": jid,
+            "application_id": a["id"],
+            "title": a["title"],
+            "company": a["company"],
+            "location": a["location"],
+            "deadline": a["deadline"],
+            "status": a["status"],
+            "cv_role": a["cv_role"],
+            "recommendation": rec,
+            "recommended_cv": {"id": rec_cv["id"], "title": rec_cv["title"], "language": rec_cv["language"]} if rec_cv else None,
+            "draft_cv": draft_cv,
+            "approved_cv": {"id": app_cv["id"], "title": app_cv["title"], "language": app_cv["language"]} if app_cv else None,
+        })
+    counts = {
+        "indexed_cvs": len(source_cvs),
+        "awaiting_analysis": sum(1 for j in jobs_out if not j["recommendation"] or j["recommendation"]["status"] in ("pending", "analyzing")),
+        "awaiting_approval": sum(1 for j in jobs_out if j["recommendation"] and j["recommendation"]["status"] == "ready"),
+        "approved": sum(1 for j in jobs_out if j["recommendation"] and j["recommendation"]["status"] == "approved"),
+    }
+    return {
+        "repo": repo,
+        "token_source": token_source,
+        "counts": counts,
+        "source_cvs": source_cvs,
+        "jobs": jobs_out,
+    }
+
+
+@route("POST", "/api/admin/cv-repo")
+def api_admin_save_cv_repo(h, m):
+    if not h.user["is_admin"]:
+        return h.error(403, "Administrator access is required.")
+    body = h.json()
+    if not isinstance(body, dict):
+        return h.error(400, "Send the repository details.")
+    try:
+        repo, branch = cv_repo.validate_repo(body.get("repo"), body.get("branch") or "main")
+    except cv_repo.RepoSyncError as err:
+        return h.error(400, str(err))
+    token = body.get("token") if "token" in body else None
+    if token is not None and not isinstance(token, str):
+        return h.error(400, "GitHub token must be text.")
+    saved = db.save_cv_repo(h.user["id"], repo, branch, token=token)
+    _, token_source = _effective_github_token(h.user["id"])
+    saved["token_source"] = token_source
+    saved["has_token"] = token_source != "none"
+    return {"repo": saved}
+
+
+@route("POST", "/api/admin/cv-repo/sync")
+def api_admin_sync_cv_repo(h, m):
+    if not h.user["is_admin"]:
+        return h.error(403, "Administrator access is required.")
+    repo = db.get_cv_repo(h.user["id"])
+    if not repo:
+        return h.error(400, "Connect a GitHub CV repository first.")
+    token, _ = _effective_github_token(h.user["id"])
+    try:
+        summary = cv_repo.sync_repository(h.user["id"], repo["repo"], repo["branch"], token=token)
+    except cv_repo.RepoSyncError as err:
+        return h.error(502, str(err))
+    return {"ok": True, **summary}
+
+
+@route("POST", "/api/admin/cv-repo/disconnect")
+def api_admin_disconnect_cv_repo(h, m):
+    if not h.user["is_admin"]:
+        return h.error(403, "Administrator access is required.")
+    db.delete_cv_repo(h.user["id"])
+    return {"ok": True}
+
+
+@route("POST", r"/api/admin/cv-match/(\d+)")
+def api_admin_cv_match(h, m):
+    if not h.user["is_admin"]:
+        return h.error(403, "Administrator access is required.")
+    job_id = int(m.group(1))
+    job = db.get_job(job_id, h.user["id"])
+    if not job:
+        return h.error(404, "No such job.")
+    if not (db.list_synced_cvs(h.user["id"]) or db.list_cvs(h.user["id"])):
+        return h.error(400, "Sync your CV repository first.")
+    db.upsert_job_cv_recommendation(h.user["id"], job_id, status="pending", error="")
+    body = h.json()
+    if isinstance(body, dict) and body.get("sync") is True:
+        _run_cv_match_task(h.user["id"], {"job_id": job_id})
+        return {"recommendation": db.get_job_cv_recommendation(h.user["id"], job_id)}
+    task_id, queued = tasks.submit(h.user["id"], CV_MATCH_TASK, f"cv-match:{h.user['id']}:{job_id}", {"job_id": job_id})
+    return {"queued": queued, "task_id": task_id, "recommendation": db.get_job_cv_recommendation(h.user["id"], job_id)}
+
+
+@route("POST", r"/api/admin/cv-recommendations/(\d+)/approve")
+def api_admin_approve_cv_recommendation(h, m):
+    if not h.user["is_admin"]:
+        return h.error(403, "Administrator access is required.")
+    uid = h.user["id"]
+    job_id = int(m.group(1))
+    rec = db.get_job_cv_recommendation(uid, job_id)
+    if not rec:
+        return h.error(404, "No CV recommendation for this job yet.")
+    body = h.json()
+    body = body if isinstance(body, dict) else {}
+    target_cv_id = body.get("cv_id") or rec.get("draft_cv_id") or rec.get("recommended_cv_id")
+    cv = db.get_cv(int(target_cv_id), uid) if target_cv_id else None
+    if not cv:
+        return h.error(404, "CV not found.")
+    # Apply optional inline edits onto a separate copy if the target is a synced source CV
+    content = dict(cv["content"])
+    title = cv["title"]
+    language = cv["language"]
+    edited = False
+    if isinstance(body.get("content"), dict):
+        for field in CV_CONTENT_FIELDS:
+            if field in body["content"] and isinstance(body["content"][field], str):
+                content[field] = body["content"][field].strip()[:20_000]
+                edited = True
+    if isinstance(body.get("title"), str) and body["title"].strip():
+        title = body["title"].strip()[:100]
+        edited = True
+    source_ids = {c["id"] for c in db.list_synced_cvs(uid)}
+    if edited:
+        if cv["id"] in source_ids:
+            # Never overwrite an original synced repo CV; fork an approved copy instead
+            approved_cv_id = db.save_cv(uid, title, language, content)
+        else:
+            approved_cv_id = db.save_cv(uid, title, language, content, cv["id"])
+    else:
+        approved_cv_id = cv["id"]
+    rev_id, version = db.add_cv_revision(
+        uid, approved_cv_id, "approved", content,
+        note=f"Approved for job #{job_id}",
+    )
+    updated = db.upsert_job_cv_recommendation(
+        uid, job_id,
+        status="approved",
+        approved_cv_id=approved_cv_id,
+        approved_revision_id=rev_id,
+    )
+    app_row = db.get_application_for_job(job_id, uid) if hasattr(db, "get_application_for_job") else None
+    if app_row:
+        db.update_application(app_row["id"], {"cv_role": f"cv-{approved_cv_id}"}, uid)
+    else:
+        for a in db.list_applications(uid):
+            if a["job_id"] == job_id:
+                db.update_application(a["id"], {"cv_role": f"cv-{approved_cv_id}"}, uid)
+                break
+    return {"ok": True, "approved_cv_id": approved_cv_id, "revision_id": rev_id, "version": version, "recommendation": updated}
 
 
 def _document_view(user, doc):

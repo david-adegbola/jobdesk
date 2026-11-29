@@ -444,6 +444,55 @@ def _migration_7_display_preferences(conn):
         conn.execute("ALTER TABLE users ADD COLUMN theme TEXT")
 
 
+def _migration_8_cv_repo_studio(conn):
+    """Admin CV GitHub repository sync, CV version history, and job-level CV recommendations."""
+    conn.executescript("""
+    CREATE TABLE IF NOT EXISTS cv_repos (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      repo TEXT NOT NULL,
+      branch TEXT NOT NULL DEFAULT 'main',
+      token TEXT NOT NULL DEFAULT '',
+      last_commit TEXT NOT NULL DEFAULT '',
+      last_synced_at TEXT NOT NULL DEFAULT '',
+      last_error TEXT NOT NULL DEFAULT '',
+      supporting_json TEXT NOT NULL DEFAULT '{}',
+      updated_at TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS cv_revisions (
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      cv_id INTEGER NOT NULL REFERENCES cvs(id) ON DELETE CASCADE,
+      version INTEGER NOT NULL,
+      origin TEXT NOT NULL,
+      source_path TEXT NOT NULL DEFAULT '',
+      commit_sha TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      content_json TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS cv_revisions_cv ON cv_revisions (user_id, cv_id, version);
+    CREATE TABLE IF NOT EXISTS job_cv_recommendations (
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      job_id INTEGER NOT NULL REFERENCES jobs(id) ON DELETE CASCADE,
+      status TEXT NOT NULL DEFAULT 'pending',
+      action TEXT NOT NULL DEFAULT '',
+      recommended_cv_id INTEGER REFERENCES cvs(id) ON DELETE SET NULL,
+      draft_cv_id INTEGER REFERENCES cvs(id) ON DELETE SET NULL,
+      approved_cv_id INTEGER REFERENCES cvs(id) ON DELETE SET NULL,
+      approved_revision_id INTEGER REFERENCES cv_revisions(id) ON DELETE SET NULL,
+      score INTEGER NOT NULL DEFAULT 0,
+      reasoning_json TEXT NOT NULL DEFAULT '{}',
+      method TEXT NOT NULL DEFAULT 'rules',
+      error TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE (user_id, job_id)
+    );
+    CREATE INDEX IF NOT EXISTS job_cv_rec_user ON job_cv_recommendations (user_id, updated_at);
+    """)
+
+
 MIGRATIONS = [
     (1, "career fields stored per job", _migration_1_job_fields),
     (2, "job details read from the ad", _migration_2_job_details),
@@ -452,6 +501,7 @@ MIGRATIONS = [
     (5, "saved searches and alerts", _migration_5_saved_searches),
     (6, "authenticator codes for administrators", _migration_6_admin_totp),
     (7, "interface language and theme per member", _migration_7_display_preferences),
+    (8, "CV repository sync, revisions and job CV recommendations", _migration_8_cv_repo_studio),
 ]
 
 LANGUAGES = ("en", "fi")
@@ -1623,3 +1673,197 @@ def tailored_cv_ids(user_id):
     with connect() as conn:
         return {r[0] for r in conn.execute("SELECT tailored_cv_id FROM documents WHERE user_id=? AND tailored_cv_id IS NOT NULL",
                                            (user_id,))}
+
+
+# ---------------------------------------------------------------- CV repository sync, revisions & recommendations
+
+
+def _cv_repo_row(row, include_token=False):
+    if not row:
+        return None
+    d = dict(row)
+    try:
+        d["supporting"] = json.loads(d.pop("supporting_json") or "{}")
+    except json.JSONDecodeError:
+        d["supporting"] = {}
+    raw_token = d.pop("token", "") or ""
+    d["has_saved_token"] = bool(raw_token)
+    if include_token:
+        d["token"] = raw_token
+    return d
+
+
+def get_cv_repo(user_id, include_token=False):
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM cv_repos WHERE user_id=?", (user_id,)).fetchone()
+    return _cv_repo_row(row, include_token=include_token)
+
+
+def save_cv_repo(user_id, repo, branch="main", token=None):
+    """Connect or update a GitHub CV repository for an admin. Passing token=None preserves any stored token."""
+    existing = get_cv_repo(user_id, include_token=True)
+    stored_token = (existing["token"] if existing else "") if token is None else (token or "").strip()
+    with connect() as conn:
+        conn.execute("""INSERT INTO cv_repos (user_id, repo, branch, token, updated_at)
+                        VALUES (?, ?, ?, ?, ?)
+                        ON CONFLICT (user_id) DO UPDATE SET
+                          repo=excluded.repo, branch=excluded.branch, token=excluded.token, updated_at=excluded.updated_at""",
+                     (user_id, repo.strip(), (branch or "main").strip(), stored_token, now()))
+    return get_cv_repo(user_id)
+
+
+def update_cv_repo_sync(user_id, commit_sha="", error="", supporting=None):
+    with connect() as conn:
+        if supporting is not None:
+            conn.execute("""UPDATE cv_repos SET last_commit=?, last_synced_at=?, last_error=?,
+                              supporting_json=?, updated_at=? WHERE user_id=?""",
+                         (commit_sha, now(), error or "", json.dumps(supporting, ensure_ascii=False), now(), user_id))
+        else:
+            conn.execute("""UPDATE cv_repos SET last_commit=CASE WHEN ?!='' THEN ? ELSE last_commit END,
+                              last_synced_at=?, last_error=?, updated_at=? WHERE user_id=?""",
+                         (commit_sha, commit_sha, now(), error or "", now(), user_id))
+    return get_cv_repo(user_id)
+
+
+def delete_cv_repo(user_id):
+    with connect() as conn:
+        conn.execute("DELETE FROM cv_repos WHERE user_id=?", (user_id,))
+
+
+def upsert_synced_cv(user_id, source_path, title, language, content, commit_sha=""):
+    """Create or update a source CV imported from a GitHub repo and record a revision when content changes.
+    Returns (cv_id, changed)."""
+    content_json = json.dumps(content, ensure_ascii=False, sort_keys=True)
+    with connect() as conn:
+        imp = conn.execute("SELECT cv_id FROM cv_imports WHERE user_id=? AND source_path=?",
+                           (user_id, source_path)).fetchone()
+        cv_id = imp["cv_id"] if imp else None
+        existing = conn.execute("SELECT id, title, language, content_json FROM cvs WHERE id=? AND user_id=?",
+                                (cv_id, user_id)).fetchone() if cv_id else None
+        changed = True
+        if existing:
+            try:
+                old_norm = json.dumps(json.loads(existing["content_json"] or "{}"), ensure_ascii=False, sort_keys=True)
+            except json.JSONDecodeError:
+                old_norm = ""
+            changed = (old_norm != content_json or existing["title"] != title or existing["language"] != language)
+            if changed:
+                conn.execute("UPDATE cvs SET title=?, language=?, content_json=?, updated_at=? WHERE id=? AND user_id=?",
+                             (title, language, content_json, now(), existing["id"], user_id))
+            cv_id = existing["id"]
+        else:
+            cur = conn.execute(
+                "INSERT INTO cvs (user_id, title, language, content_json, created_at, updated_at) VALUES (?,?,?,?,?,?)",
+                (user_id, title, language, content_json, now(), now()))
+            cv_id = cur.lastrowid
+        conn.execute("""INSERT INTO cv_imports (user_id, source_path, imported_at, cv_id) VALUES (?,?,?,?)
+                        ON CONFLICT (user_id, source_path) DO UPDATE SET imported_at=excluded.imported_at, cv_id=excluded.cv_id""",
+                     (user_id, source_path, now(), cv_id))
+    if changed:
+        add_cv_revision(user_id, cv_id, "repo_sync", content, source_path=source_path, commit_sha=commit_sha,
+                        note=f"Synced from {source_path}" + (f" ({commit_sha[:7]})" if commit_sha else ""))
+    return cv_id, changed
+
+
+def list_synced_cvs(user_id):
+    """Source CVs indexed from the connected GitHub repository, with their source path and revision count."""
+    with connect() as conn:
+        rows = conn.execute("""
+            SELECT c.*, ci.source_path, ci.imported_at,
+                   (SELECT COUNT(*) FROM cv_revisions r WHERE r.cv_id=c.id AND r.user_id=c.user_id) AS revision_count
+            FROM cv_imports ci
+            JOIN cvs c ON c.id = ci.cv_id AND c.user_id = ci.user_id
+            WHERE ci.user_id = ?
+            ORDER BY ci.source_path
+        """, (user_id,)).fetchall()
+    out = []
+    for r in rows:
+        item = dict(r)
+        try:
+            item["content"] = json.loads(item.pop("content_json") or "{}")
+        except json.JSONDecodeError:
+            item["content"] = {}
+        out.append(item)
+    return out
+
+
+def add_cv_revision(user_id, cv_id, origin, content, source_path="", commit_sha="", note=""):
+    with connect() as conn:
+        row = conn.execute("SELECT COALESCE(MAX(version), 0) FROM cv_revisions WHERE user_id=? AND cv_id=?",
+                           (user_id, cv_id)).fetchone()
+        version = int(row[0]) + 1
+        cur = conn.execute("""INSERT INTO cv_revisions (user_id, cv_id, version, origin, source_path, commit_sha, note, content_json, created_at)
+                              VALUES (?,?,?,?,?,?,?,?,?)""",
+                           (user_id, cv_id, version, origin, source_path, commit_sha, note,
+                            json.dumps(content, ensure_ascii=False), now()))
+        return cur.lastrowid, version
+
+
+def list_cv_revisions(user_id, cv_id):
+    with connect() as conn:
+        rows = conn.execute("""SELECT id, cv_id, version, origin, source_path, commit_sha, note, content_json, created_at
+                               FROM cv_revisions WHERE user_id=? AND cv_id=? ORDER BY version DESC""",
+                            (user_id, cv_id)).fetchall()
+    out = []
+    for r in rows:
+        item = dict(r)
+        try:
+            item["content"] = json.loads(item.pop("content_json") or "{}")
+        except json.JSONDecodeError:
+            item["content"] = {}
+        out.append(item)
+    return out
+
+
+def _rec_row(row):
+    if not row:
+        return None
+    item = dict(row)
+    try:
+        item["reasoning"] = json.loads(item.pop("reasoning_json") or "{}")
+    except json.JSONDecodeError:
+        item["reasoning"] = {}
+    return item
+
+
+def upsert_job_cv_recommendation(user_id, job_id, **fields):
+    allowed = {"status", "action", "recommended_cv_id", "draft_cv_id", "approved_cv_id",
+               "approved_revision_id", "score", "reasoning", "method", "error"}
+    ts = now()
+    with connect() as conn:
+        existing = conn.execute("SELECT id FROM job_cv_recommendations WHERE user_id=? AND job_id=?",
+                                (user_id, job_id)).fetchone()
+        if not existing:
+            conn.execute("""INSERT INTO job_cv_recommendations (user_id, job_id, status, created_at, updated_at)
+                            VALUES (?, ?, 'pending', ?, ?)""", (user_id, job_id, ts, ts))
+        sets, vals = [], []
+        for k, v in fields.items():
+            if k not in allowed:
+                continue
+            if k == "reasoning":
+                sets.append("reasoning_json=?")
+                vals.append(json.dumps(v, ensure_ascii=False))
+            else:
+                sets.append(f"{k}=?")
+                vals.append(v)
+        if sets:
+            sets.append("updated_at=?")
+            vals.extend([ts, user_id, job_id])
+            conn.execute(f"UPDATE job_cv_recommendations SET {', '.join(sets)} WHERE user_id=? AND job_id=?", vals)
+        row = conn.execute("SELECT * FROM job_cv_recommendations WHERE user_id=? AND job_id=?",
+                           (user_id, job_id)).fetchone()
+    return _rec_row(row)
+
+
+def get_job_cv_recommendation(user_id, job_id):
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM job_cv_recommendations WHERE user_id=? AND job_id=?",
+                           (user_id, job_id)).fetchone()
+    return _rec_row(row)
+
+
+def list_job_cv_recommendations(user_id):
+    with connect() as conn:
+        rows = conn.execute("SELECT * FROM job_cv_recommendations WHERE user_id=? ORDER BY updated_at DESC",
+                            (user_id,)).fetchall()
+    return [_rec_row(r) for r in rows]

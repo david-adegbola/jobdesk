@@ -1152,3 +1152,38 @@ h1, h2, h3, .setting-text strong, .field, legend, .empty-title { overflow-wrap: 
   .ob-actions { flex-direction: column-reverse; align-items: stretch; }
   .ob-actions-right { margin-left: 0; justify-content: flex-end; }
 }
+
+/* ===== Admin CV Studio (#/cvstudio) ===== */
+.studio-wrap { display: grid; gap: 20px; }
+.studio-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.studio-stat {
+  display: grid; gap: 4px; padding: 18px 20px; border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-lg); background: var(--bg-surface);
+}
+.studio-stat strong { font-family: var(--font-display); font-size: 2rem; line-height: 1; font-weight: 800; }
+.studio-card { display: grid; gap: 14px; }
+.studio-card h2 { margin: 0; font-size: 1.25rem; }
+.studio-repo-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.studio-job { display: grid; gap: 10px; padding: 16px 0; border-top: 1px solid var(--border-subtle); }
+.studio-job:first-of-type { border-top: 0; padding-top: 0; }
+.studio-job-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.studio-job-info { flex: 1 1 240px; min-width: 0; display: grid; gap: 4px; }
+.studio-job-info p { margin: 0; }
+.studio-job-head > button { flex: none; }
+.studio-review { padding: 12px 16px; border-radius: var(--radius-md); background: var(--bg-sunken); display: grid; gap: 10px; }
+.studio-review > summary { cursor: pointer; font-weight: 600; color: var(--link); }
+.studio-rankings ul { margin: 4px 0 0; padding-left: 18px; }
+.studio-edit-grid { display: grid; gap: 12px; }
+.studio-cv-row {
+  display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px;
+  padding: 14px 0; border-top: 1px solid var(--border-subtle);
+}
+.studio-cv-row:first-of-type { border-top: 0; padding-top: 0; }
+.studio-cv-main { flex: 1 1 240px; min-width: 0; display: grid; gap: 4px; }
+.studio-cv-actions { display: flex; flex-wrap: wrap; gap: 8px; flex: none; }
+.studio-rev-details summary { cursor: pointer; color: var(--link); font-size: .8125rem; }
+.studio-revs ul { margin: 6px 0 0; padding-left: 18px; }
+@media (max-width: 760px) {
+  .studio-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .studio-repo-grid { grid-template-columns: 1fr; }
+}
