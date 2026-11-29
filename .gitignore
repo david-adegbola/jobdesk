@@ -1,5 +1,5 @@
-# Jobpult data never goes into git: job ads, recruiter contacts and the tracker live in data/.
-# data/eval/ is the exception: the hand-labelled evaluation set is meant to be committed.
+# Jobpult runtime data (job ads, accounts, CVs, tracker, backups)
+# data/eval/ is tracked: hand-labelled evaluation sets live there.
 data/*
 !data/eval/
 *.db
@@ -7,16 +7,39 @@ data/*
 *.db-wal
 *.db-shm
 
-# The administrator's private profile and prep answers (see owner_profile.example.json)
+# Private local configuration and secrets
+.env
+.env.*
+!.env.example
 owner/
 
-# Python caches
+# Python caches, virtual environments, and coverage
 __pycache__/
-*.pyc
+*.py[cod]
+*$py.class
+.venv/
+venv/
+build/
+dist/
+*.egg-info/
+.coverage
+htmlcov/
+.pytest_cache/
 
-.DS_Store
-.env
+# Node / browser test artifacts
+node_modules/
 
-# LaTeX logs from stray pdflatex runs (e.g. texput.log)
+# Logs and temporary files (including stray pdflatex logs)
 texput.log
 *.log
+*.tmp
+*.bak
+
+# OS and editor metadata
+.DS_Store
+._*
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
