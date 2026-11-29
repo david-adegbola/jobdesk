@@ -933,6 +933,239 @@ of them in one place.
 - *What is still only in the Figma file?* Career goals, Finnish lessons, campus events and a "check all saved jobs"
   button. Each needs new data or a new endpoint, so they are features, not styling.
 
+## Job sources: only feeds published for reuse
+
+**What changed**
+- **Off by default:** Jobly (Alma Media's terms forbid building a service from its listings), the Workday career sites
+  of Metsä Group, UPM and Stora Enso (an internal API that robots.txt doesn't cover, terms unchecked), and the web
+  pages of Metsäkeskus and UEF (terms unchecked). `sources.json` records why each one is off.
+- **On:** Valtiolle, Kuntarekry, Metsälehti and Metsähallitus: RSS feeds whose robots.txt allows reading.
+- `JOBDESK_ENABLE_SOURCES` turns an off source back on, only for a copy that has the site's written permission.
+- Listings from a source that is no longer read close after a week unseen. Nothing is deleted: members who track one
+  keep it in their Tracker.
+- Public pages show only sources that are switched on, never ones whose terms haven't been checked.
+
+**How it works**
+1. Each source in `sources.json` has an on/off switch, its robots.txt check date and notes on its terms.
+2. `scraper.py` reads only sources that are on (or named in `JOBDESK_ENABLE_SOURCES`). Jobly's own reader checks the
+   switch too, so no other code path can reach it.
+3. A test checks the default source list, and another checks that Jobly is never fetched without permission.
+
+**Interview questions**
+- *robots.txt allowed Jobly, so why stop?* robots.txt says what a crawler may fetch, not what you may build from it.
+  The terms of use decide that, and Jobly's forbid it.
+- *Why close old listings instead of deleting them?* Members may have saved or applied to them. Closing removes them
+  from Discover but keeps each member's history.
+
+## Finland-wide platform: every career field, details from each ad, employer ads, search
+
+**What changed**
+JobDesk was a forestry careers portal. It now covers every career field for students, graduates and early-career
+people in Finland.
+- **Taxonomy:** 18 career fields on ISCO-08 (the base of Statistics Finland's occupation classification) and about 90
+  roles with English and Finnish names (`taxonomy/`, `core/taxonomy.py`). Members see every field until they choose
+  theirs.
+- **Details from each ad** (`core/jobmeta.py`, rules in Finnish, English and Swedish): level, employment type, work
+  mode, town and region (`core/places.py`, Statistics Finland's Kunnat/Maakunnat 2026 list, CC BY 4.0), deadline,
+  start date, pay, TES, language requirements, work permit notes and student details. A value is set only when the
+  ad says it.
+- **Duplicates and closing** (`core/dedupe.py`): a posting already listed from another source isn't added again.
+  Listings close when the deadline passes, or when they've been missing from a feed that answered.
+- **Työmarkkinatori** adapter (`core/importers.py`), off until API credentials are granted.
+- **Post a job** (`/employers.html`): a public form for employers. An administrator approves each ad.
+- **Discover:** server-side search (`GET /api/search`) with filters in the address and one-click "Finnish not
+  required" and "Summer jobs".
+- **Job check on a timer:** `server.py --check-jobs` at 06:00 and 15:00 Helsinki time (systemd).
+- The forestry "For you" and News pages were removed; stories members saved stay in their data download.
+- Fictional demo data: `scripts/seed_demo.py`.
+
+**How it works, step by step**
+1. **Migrations.** `db.py` keeps numbered migrations, tracked with `PRAGMA user_version`, and backs up the database
+   before running them. This phase added per-job fields, job details and tags, employer submissions and an FTS5
+   full-text search index.
+2. **Classifying a job.** Fields come from roles matched in the title, the older keyword profiles in `fields/`, and
+   the old category.
+3. **Duplicates.** A job counts as the same if it has the same address, or the same title, employer and town.
+4. **Closing.** A listing closes when its deadline passes, or after 7 days missing from a feed that answered with
+   postings in a complete check. A feed that fails closes nothing. A listing that comes back is opened again.
+5. **Search.** Keywords match word starts in the title, employer, place and ad text (FTS5 with diacritics folded,
+   `LIKE` where FTS5 is missing). Roles named in the other language are found too: "nurse" finds *Sairaanhoitaja*.
+6. **Employer ads.** Answers are checked on the server. The form has a honeypot field and allows 5 ads an hour per
+   network address and per email. Approved ads are listed until their deadline, or 60 days without one. The
+   employer's contact details are never shown and are deleted 90 days after the decision.
+
+**Interview questions**
+- *Why ISCO-08 instead of your own categories?* It is the international standard that Finland's own classification
+  is based on, so roles can later be linked to ESCO and to Työmarkkinatori's data.
+- *Why rules instead of AI to read job details?* There are thousands of ads, read twice a day. Rules are free, fast,
+  testable and never invent a value: if the ad doesn't say it, the field stays empty.
+- *Why does a failed feed close nothing?* If the feed is down, its ads haven't disappeared, we just can't see them.
+  Closing them would hide open jobs.
+
+## Public job pages, the indexing switch and the privacy page
+
+**What changed**
+- **Public pages** (`public.py`, plain HTML from the server, no account): `/jobs` with search, landing pages such as
+  `/jobs/summer`, `/jobs/no-finnish`, `/jobs/field/it`, `/jobs/town/tampere` and combinations of them, and
+  `/job/<id>-<title>` with schema.org `JobPosting` data and a link to the original ad. Feed ads are shown as an
+  excerpt, employers' own ads in full.
+- **What is public:** open listings from switched-on sources and approved employer ads. Never members' saved or
+  shared jobs, closed ads or contact details. Työmarkkinatori stays members-only (`"public_pages": false`) until its
+  terms are confirmed.
+- `sitemap.xml` and `robots.txt`. The app sends `X-Robots-Tag` itself, so Caddy no longer does.
+- **Indexing is off until `JOBDESK_PUBLIC_INDEXING=1`.** The pages work either way, but every page says
+  `noindex, nofollow` and robots.txt disallows everything until the public privacy notice is published.
+- **`/privacy`** is written from the server's own settings (email and AI on or off, no adverts). Who is responsible
+  comes from `JOBDESK_PRIVACY_CONTROLLER`, `JOBDESK_PRIVACY_CONTACT` and `JOBDESK_HOSTING`. Until those are set, the
+  page marks them as missing and nothing is indexed, whatever the switch says.
+- **Self-hosted fonts** (OFL licences in `static/fonts/`): no third party is contacted when a page opens.
+- **Accessibility fixes:** the public menu on phones, heading order, `lang` on Finnish ads, focus after paging and
+  the contrast of counts.
+- Reserved advert spaces (`JOBDESK_AD_SLOTS`) that load no ad code until a certified consent tool is chosen.
+
+**How it works**
+1. `search.py` is shared by Discover and the public pages, so both find the same jobs.
+2. Each landing page has its own heading, a short summary in our own words (how many ads, where, how many without
+   Finnish) and links to nearby pages.
+3. Robots rules: public pages with ads are `index, follow`; empty pages, searches and closed jobs are
+   `noindex, follow`; everything else is `noindex, nofollow`. A combination page is listed in the sitemap only when
+   it has at least 3 ads.
+
+**Interview questions**
+- *Why render public pages on the server instead of in the app?* Search engines and link previews read HTML. The
+  member app is JavaScript behind a sign-in; the public pages need neither.
+- *Why show feed ads only as an excerpt?* The full text belongs to the publisher. An excerpt plus a link to the
+  original credits the source and sends the reader there.
+- *Why self-host fonts?* Loading them from a font CDN sends every visitor's IP address to a third party, which would
+  have to go in the privacy notice. Serving them ourselves avoids that.
+- *Why tie indexing to the privacy settings?* Once pages are indexed they're public for a long time. The site
+  shouldn't be found before it can say who is responsible for it.
+
+## Saved searches with email alerts
+
+**What changed**
+Members can save a Discover search (up to 10). With "Email me new jobs" on (the default), every job check sends one
+email per member listing the jobs added since the last alert: at most 10 per search, each linked to its public page,
+or to the original ad for members-only sources, with a link to turn alerts off.
+
+**How it works**
+1. Migration 5 adds `saved_searches`. A search is stored as its filters and named from them, e.g. "Summer jobs in
+   Tampere".
+2. After each job check, each search runs again and only jobs newer than its last alert are kept.
+3. A failed email is retried after the next check.
+4. Saved searches are in the data download and are deleted with the account.
+
+**Interview question**
+- *Why one email per member and not one per search?* Five searches shouldn't mean five emails twice a day. One
+  digest keeps alerts useful instead of becoming spam.
+
+## Part 0: fast job lists, no stale pages
+
+**What changed**
+- **CV matching** indexes words instead of comparing every pair: identical results, 8.6 s → 0.6 s for 998 jobs × 14
+  CVs, cached per ad and CV.
+- **Smaller responses:** `/api/jobs?scope=mine|home` returns only what each page shows (2 MB → 12–28 KB), and list
+  responses leave out the ad text.
+- **Static files** get an ETag and `no-cache` (a 304 answer when unchanged); fonts are cached forever.
+- **The router** gives each navigation a ticket: the old page's requests are cancelled and late answers thrown away,
+  so a slow answer can't draw an old page over the new one. A loading skeleton, and a 20-second cache for list reads.
+- UI fixes: the fit ring shows the rating as a symbol (and sorts by it), Discover cards use the full width, Tracker
+  columns fit, and "doctoral" is no longer classified as health.
+
+**Interview questions**
+- *How did you prove the faster matching gives the same results?* `tests/test_performance.py` compares the old and
+  new results on the same data, and times them.
+- *What is the stale-page bug?* Open page A, switch to page B before A's data arrives, and A's late answer draws over
+  B. The ticket makes each answer check that its page is still the current one.
+
+## CVs and cover letters in Jobpult's own layout
+
+**What changed**
+- `cv-templates/default/jobdesk-cv.sty`: a new MIT-licensed LaTeX layout, written from a visual description of the
+  old CV repository's look. No template code was copied (see `NOTICE.md`). English and Finnish headings; empty
+  sections are left out.
+- **Safe compiling** (`cv_pdf.py`): every value is escaped by construction, and `pdflatex` runs with shell escape
+  off, file access limited to its own folder, memory, CPU and file-size limits, a timeout that kills the whole
+  process group, and one compile at a time.
+- PDFs are cached privately per member and CV, deleted with the CV or the account, and included in the data download.
+  Named like `Firstname_Lastname_CV.pdf`.
+- Cover letters use the same layout and the same locked-down compile. They no longer need the owner's CV repository
+  or `JOBDESK_CV_TEMPLATE_OWNER`.
+
+**Interview questions**
+- *Why is compiling LaTeX from user input dangerous?* LaTeX is a programming language: it can read files, write files
+  and, with shell escape on, run commands. Escaping every value, turning shell escape off and confining file access
+  means a CV can only ever be text on a page.
+- *Why a clean-room layout?* The old template's licence and its owner's personal details made it unsuitable for every
+  member. Writing a new one from a description avoids copying anyone's code.
+- *How is it tested?* With malicious input, size limits, and checks that the PDF's text can be copied out
+  (`pdftotext`).
+
+## Tracker redesign: stacks, rails and a drawer
+
+**What changed**
+- Each stage is a **stack** (the top cards peek out like a deck, "+N more"). Empty or folded stages are slim **rails**
+  that still accept drops. The overview never grows taller than the screen: 150 saved cards take 900 px instead of
+  58,949 px.
+- A stage opens into a focused grid. A card opens a **side drawer** with all its details, linkable as
+  `#/tracker?app=<id>`. Esc closes it and focus stays inside while it's open.
+- Compact cards: title, employer, town, a deadline chip (red within 3 days, "Closed" once passed), the next step and
+  the CV-comparison rating. The keyword score was dropped from cards, because it was always 100 for long ads.
+- Cards move by drag and drop, or with "Move to" in the card menu and the drawer. A move shows at once and is undone,
+  with a message, if saving fails.
+- Search, deadline filter, sort, density and "hide closed", saved per member (`POST /api/account/tracker`). Stage
+  chips on phones.
+
+**Interview questions**
+- *Why "Move to" when there is drag and drop?* Drag and drop doesn't work with a keyboard or many screen readers.
+  Every move must be possible without a mouse (WCAG 2.1).
+- *Why show the move before the server confirms it?* It makes the board feel instant. The undo on failure keeps it
+  honest.
+
+## Administrators become separate accounts with authenticator codes
+
+**What changed**
+- **The owner tools were removed:** the prompt builder, the Prep page, insights, the CV-repository import and its pull
+  timer, the owner profile, the original-CV routes and the personal job types. The app no longer depends on one
+  person's files.
+- **User 1 is now the system account "Jobpult".** It owns the shared listings and can't sign in.
+- **Administrators** are ordinary accounts with `is_admin` set, created on the command line with
+  `scripts/create_admin.py`. They sign in with the emailed link **and** a six-digit code from an authenticator app.
+- The last administrator and the system account can't be deleted.
+- The sample CV new members start from is a junior data analyst instead of a forestry profile; neutral CSS names and
+  test fixtures.
+
+**How it works**
+1. `core/totp.py` implements TOTP (RFC 6238): a code from a shared secret and the current 30-second step.
+2. `create_admin.py` asks for the email and name, shows the set-up key once and asks for a code to confirm it works.
+3. Migration 6 stores the secret and `totp_last_step`, the last step used, so the same code can't be used twice.
+4. Wrong codes are counted. Too many, or a sign-in left too long, and the member has to ask for a new link.
+
+**Interview questions**
+- *Why a second factor only for administrators?* Admins can approve public ads, refresh listings and create
+  invitations. A stolen inbox alone shouldn't be enough to do that.
+- *Why can't the system account sign in?* It has no email address, so no sign-in link can ever be sent to it.
+  Being an administrator is a flag on a real account, never a special name or address.
+
+## Rename: JobDesk becomes Jobpult
+
+**What changed**
+- All user-facing text, page titles, meta and Open Graph tags, emails, the calendar name and download names now say
+  Jobpult. "Pult", "pulpet" and "pulpetti" are the school desk in Danish, Norwegian, Swedish and Finnish.
+- A lowercase **jobpult** wordmark beside the new desk mark (`static/brand/jobpult-mark.svg`); new favicons, app icons
+  and manifest.
+- Tagline "Your future, one desk at a time." The privacy page and drafts say "Jobpult (formerly JobDesk)"; their
+  legal meaning didn't change.
+
+**Kept for a later pass**, because renaming them needs a migration or a server change: the `JOBDESK_*` environment
+variables, `jobdesk.db`, the session cookie, the browser storage keys, calendar event ids, the crawler's User-Agent,
+`jobdesk-cv.sty` and everything in `deploy/`.
+
+**Interview question**
+- *Why not rename everything at once?* Renaming the cookie signs everyone out, renaming storage keys loses saved
+  settings, and renaming the server paths needs a careful change on the live server. The visible name could change
+  safely now; the rest can wait for a planned migration.
+
 ## Language and theme: the interface in English or Finnish, light or dark
 
 **What changed**
