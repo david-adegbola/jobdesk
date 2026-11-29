@@ -34,10 +34,10 @@
 \fi
 
 \RequirePackage{libertine}                 % Linux Libertine (text) and Biolinum (titles)
-\RequirePackage[a4paper,top=1.3cm,bottom=1.5cm,left=1.5cm,right=1.5cm,footskip=0.8cm]{geometry}
+\RequirePackage[a4paper,top=1.2cm,bottom=1.3cm,left=1.5cm,right=1.5cm,footskip=0.75cm]{geometry}
 \RequirePackage[dvipsnames]{xcolor}
 \RequirePackage{tikz}
-\RequirePackage{titlesec}
+\RequirePackage[nobottomtitles*]{titlesec}
 \RequirePackage{enumitem}
 \RequirePackage{fancyhdr}
 \RequirePackage{lastpage}
@@ -54,6 +54,8 @@
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{1pt}
 \linespread{1.02}
+\clubpenalty=10000
+\widowpenalty=10000
 \AtBeginDocument{\small}
 \pagestyle{fancy}
 \fancyhf{}
@@ -62,7 +64,7 @@
 \newcommand{\cv@footname}{}
 \newcommand{\cv@footrole}{}
 \newcommand{\cv@ifmultipage}[1]{\ifnum\getpagerefnumber{LastPage}>1\relax #1\fi}
-\renewcommand{\footrule}{\cv@ifmultipage{\hrule width\headwidth height 0.4pt\vskip 2pt}}
+\renewcommand{\footrule}{\cv@ifmultipage{\vskip-2.4pt\hrule width\headwidth height 0.4pt\vskip 2pt}}
 \fancyfoot[L]{\cv@ifmultipage{\footnotesize\cv@footname}}
 \fancyfoot[C]{\cv@ifmultipage{\footnotesize\cv@page~\thepage~\cv@of~\pageref*{LastPage}}}
 \fancyfoot[R]{\cv@ifmultipage{\footnotesize\cv@footrole}}
@@ -75,25 +77,26 @@
     {\Huge\scshape #1\par}
     \ifx\relax#2\relax\else\vspace{2pt}{\large #2\par}\fi
   \end{center}
-  \vspace{-4pt}{\color{cvrule}\hrule height 0.5pt}\vspace{4pt}}
+  \vspace{-4pt}\nobreak{\color{cvrule}\hrule height 0.5pt}\nobreak\vspace{4pt}}
 
 % Rows with a label column (right-aligned small capitals) and the text beside it; rows break across pages
 \newlength{\cvlabelwidth}\setlength{\cvlabelwidth}{3.2cm}
 \newlist{cvrowlist}{description}{1}
 \setlist[cvrowlist]{leftmargin=\dimexpr\cvlabelwidth+5pt\relax,labelwidth=\cvlabelwidth,labelsep=5pt,
-  align=right,font=\normalfont\small\scshape,itemsep=2pt,topsep=1pt,parsep=1pt}
+  align=right,font=\normalfont\small\scshape,itemsep=2pt,topsep=1pt,parsep=1pt,beginpenalty=10000}
 \newenvironment{cvrows}{\begin{cvrowlist}}{\end{cvrowlist}}
 \newcommand{\cvrow}[2]{\item[#1]#2}
 
-% Section titles: small capitals with a full-width rule underneath
-\titleformat{\section}{\large\scshape}{}{0pt}{}[{\color{cvrule}\titlerule}]
-\titlespacing*{\section}{0pt}{8pt}{3pt}
+% Section titles: small capitals with a full-width rule underneath; never orphan a heading or split its rule
+\renewcommand{\bottomtitlespace}{3.5\baselineskip}
+\titleformat{\section}{\large\scshape}{}{0pt}{}[\nobreak{\color{cvrule}\titlerule}\nobreak]
+\titlespacing*{\section}{0pt}{7pt}{3pt}
 \newcommand{\cvsection}[1]{\section*{#1}}
 
 \newcommand{\cvjob}[2]{{\sffamily\bfseries #1}\ifx\relax#2\relax\else\cv@at\ {\sffamily\bfseries #2}\fi}
 \newcommand{\cvtag}[1]{\tikz[baseline=(t.base)]\node[fill=cvtagback,text=cvtagtext,rounded corners=2pt,
   inner xsep=3pt,inner ysep=1.5pt,font=\footnotesize](t){#1};\hspace{2.5pt}\allowbreak}
-\newcommand{\cvtags}[1]{\par\vspace{2pt}{\RaggedRight #1\par}}
+\newcommand{\cvtags}[1]{\par\nopagebreak\vspace{2pt}\nopagebreak{\RaggedRight #1\par}}
 \newcommand{\cventrygap}{\vspace{4pt}}
 
 % Cover letters: the same header (name, the job applied for), the contact details on one line under the rule

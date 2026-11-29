@@ -171,8 +171,9 @@ def _entry_heading(heading):
 
 def _entries(value):
     """Experience and projects: 'dates — role — employer' then lines of detail, and 'Tags: a, b'."""
+    blocks = _experience_blocks(value)
     out = [r"\begin{cvrows}"]
-    for lines in _experience_blocks(value):
+    for idx, lines in enumerate(blocks):
         date, role, employer = _entry_heading(lines[0])
         title = rf"\cvjob{{{tex(role)}}}{{{tex(employer)}}}"
         details, tags = [], []
@@ -182,10 +183,11 @@ def _entries(value):
                 tags += [t.strip() for t in rest.split(",") if t.strip()]
             else:
                 details.append(tex(line))
-        body = title + "".join(r"\par " + d for d in details)
+        body = title + (r"\par\nobreak " + r"\par ".join(details) if details else "")
         if tags:
             body += r"\cvtags{" + "".join(rf"\cvtag{{{tex(t)}}}" for t in tags) + "}"
-        out.append(rf"\cvrow{{{tex(date)}}}{{{body}}}\cventrygap")
+        gap = r"\cventrygap" if idx < len(blocks) - 1 else ""
+        out.append(rf"\cvrow{{{tex(date)}}}{{{body}}}{gap}")
     out.append(r"\end{cvrows}")
     return out if len(out) > 2 else []
 
