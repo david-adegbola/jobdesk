@@ -932,3 +932,99 @@ of them in one place.
   printed as "[object HTMLSpanElement]" because `replaceChildren` doesn't flatten nested lists.
 - *What is still only in the Figma file?* Career goals, Finnish lessons, campus events and a "check all saved jobs"
   button. Each needs new data or a new endpoint, so they are features, not styling.
+
+## Language and theme: the interface in English or Finnish, light or dark
+
+**What changed**
+- **Two interface languages**, English and Suomi, chosen from Account → Preferences, the sign-in page, the public
+  pages and the employer form (EN · FI buttons). Every interface string comes from a dictionary:
+  `static/i18n/en.js` and `static/i18n/fi.js`, 947 strings each.
+- **Three themes**: System (follows the device), Light and Dark, from one set of colour tokens in `static/style.css`.
+- **The choice follows the member.** Both are saved on the account (migration 7) and apply on every device they sign
+  in on. Before signing in, they are kept in the browser.
+- **Server messages have stable codes**, so errors and confirmations appear in the member's language.
+- **Emails and calendar files are written in the member's language**: sign-in links, saved-search alerts and `.ics`
+  exports.
+- **Finnish typography**: long Finnish words wrap and hyphenate instead of widening the page. Fixes at 360px width.
+- **Checks**: tests that both dictionaries have the same keys and placeholders, a report of English text not yet in the
+  dictionaries, browser checks (container only) and a review table of every Finnish string for a native speaker.
+
+**Not translated on purpose:** job ads, the quoted sentence in the Finnish verdict, company names, members' CVs and
+letters, the wordmark, and the server's analysis texts (fit summaries, sentence-check reasons, study hints). The
+public listings and the privacy notice are written in English on the server; only their frame (menu, footer, buttons)
+is translated. "Show text in English" (`translate.js`) is separate: it translates ad text on the device.
+
+**How it works, step by step**
+1. **`t(key, vars)`** in `static/i18n.js` looks the key up in the current language's dictionary, falling back to
+   English, then to the key itself. Plurals are `{ one, other }` objects picked by `Intl.PluralRules`. `{name}`
+   placeholders are filled in, and numbers are formatted for the language ("20,000" / "20 000").
+2. **Dates** use `Intl.DateTimeFormat` with `en-GB` or `fi-FI`, plus a few Finnish rules done by hand: "5.12."
+   for short dates and the essive for weekdays ("perjantaina" = "on Friday"), so "haku päättyy perjantaina" reads
+   correctly.
+3. **The first language** is the one saved in this browser, otherwise `fi` if the device language is Finnish,
+   otherwise English.
+4. **The first paint.** A tiny inline script in each page's `<head>` reads the saved theme and language from
+   `localStorage` and sets `data-theme` and `lang` before anything is drawn, so a dark-mode user never sees a white
+   flash. `tests/test_i18n.py` checks the script is identical on every page.
+5. **Themes.** `static/theme.js` sets `data-theme="light"` or `"dark"` on `<html>`, or removes it for System.
+   `style.css` uses `light-dark()` so one set of tokens gives both themes. The two `theme-color` meta tags (the
+   browser bar colour) are pinned to the choice, or left to the media query for System.
+6. **Saving on the account.** Migration 7 adds nullable `language` and `theme` columns to `users`.
+   `POST /api/account/display` takes either or both and checks the values (`en`/`fi`; `system`/`light`/`dark`).
+   `/api/auth/me` and `/api/state` return them.
+7. **Which choice wins.** When the account is known, `adoptAccountPreferences()` in `static/core.js` applies the
+   account's saved choice over the browser's. If the account has none yet but the browser does, the browser's choice
+   is saved to the account. Changes made on the page are sent to the server. Changes that came *from* the account
+   are marked `local: true` so they aren't sent back.
+8. **Switching without a reload.** Changing the language re-renders the current page; changing the theme just swaps
+   the attribute.
+9. **Server messages.** `messages.py` has a catalogue of `(code, English template)` pairs. The places that raise
+   errors still write plain English (one source of truth). `identify()` matches the English against the catalogue,
+   pulls out the values (numbers stay numbers) and sends `{"error": text, "code": "auth.link_invalid", "vars": {...}}`.
+   The page shows `errors.<code>` from its dictionary, and falls back to the English for code `"unknown"`.
+10. **Emails and calendar files** use `messages.text(lang, key, ...)` with the member's saved language. For a sign-in
+    email to someone who isn't signed in yet, the language the page asked in is used, then English.
+
+**Tests**
+- `tests/js/i18n.test.mjs`: English and Finnish have the same keys; each Finnish string has the same placeholders and
+  plural forms as the English; every key the code uses exists; every server message code has words in both
+  languages; plurals and dates in each language.
+- `tests/test_i18n.py`: every message shown to members has a code; values come out of messages as numbers; the
+  first-paint script is the same on every page; language and theme are saved and checked; errors carry a code and
+  values; sign-in emails and calendar files are in the right language.
+- `scripts/check_untranslated.py` reports quoted English outside the dictionaries (a report, never a failure).
+- `scripts/check_i18n_browser.mjs` (in the `jobdesk-shots` container only, see `AGENTS.md`): screenshots, no sideways
+  scrolling at 360px, WCAG contrast in both themes, switching without a reload, the account's choice winning, the
+  first paint.
+
+**The Finnish review**
+`docs/i18n-review.md` (written by `scripts/i18n_review.mjs`) lists every Finnish string beside its English source.
+34 strings were flagged where the translator was unsure. Ten were decided in November 2026:
+- Home is **Etusivu** in Finnish (it had been *Työpöytä*, "Desk"); English stays "Home".
+- Kept: the tagline *pulpetti kerrallaan* (it keeps the pult/pulpetti pun), *Valittu* / *Valitse* for Shortlisted
+  and the Shortlist button, and *Ei sovi* for Not a fit.
+- Reworded: the fit ring label (*CV:hesi verrattuna: {rating}*, which reads well for every rating), *Shift+napsautus*
+  instead of *vaihto+napsautus*, the What to study intro (no number before *CV:hesi*), and the AI-off note (no more
+  doubled *kohdassa … -asetuksessa*).
+
+**Still open**
+- 24 flagged strings need a native speaker; `employer.consent` also needs someone who knows the wording of the
+  Non-Discrimination Act (*yhdenvertaisuuslaki*).
+- Eight error messages (`errors.form.*`, `errors.job.share_fields`) put English field names into Finnish sentences,
+  because the server inserts the English label. The fix is to send a field code and look the label up in the
+  dictionaries.
+- The server's analysis texts (fit summaries, sentence-check reasons, study hints) are English only.
+
+**Interview questions**
+- *Why keep English in the code that raises errors, and match it afterwards, instead of raising codes?* One source of
+  truth: the English is what the tests and logs already use, and existing call sites didn't need to change. The cost
+  is a pattern match per error, which is cheap: exact messages are a dictionary lookup, and templates are tried only
+  when their fixed start and end match.
+- *How do you stop the two dictionaries drifting apart?* A test fails if a key is missing from either language, if a
+  Finnish string has different placeholders or plural forms, or if the code uses a key that doesn't exist.
+- *Why the inline script in `<head>`?* The modules load after the first paint. Without the script, someone who chose
+  Dark would see a light page flash first, and screen readers would get the wrong `lang` for a moment.
+- *Why do the account's choices win over the browser's?* The account is what follows the member across devices. The
+  browser's choice only fills the gap before signing in, or before the account has one.
+- *Why `Intl` instead of a date library?* It's built into every browser, knows Finnish month names and number
+  formats, and costs nothing to download. Only a few Finnish rules (the essive weekday, "5.12.") are done by hand.
