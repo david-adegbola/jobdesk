@@ -629,6 +629,7 @@ export default {
   "cv.upload.parsing": "Luetaan CV:tä…",
   "cv.upload.review": { one: "Tuotu tiedostosta ”{file}” ({count} kenttä esitäytetty). Tarkista ja muokkaa tiedot alla, ja tallenna painamalla Luo CV.",
     other: "Tuotu tiedostosta ”{file}” ({count} kenttää esitäytetty). Tarkista ja muokkaa tiedot alla, ja tallenna painamalla Luo CV." },
+  "cv.upload.bilingual": "Molemmat kielet tunnistettu — valitse ladattava versio:",
 
   // ---- Ylläpitäjän CV-studio (#/cvstudio)
   "cvstudio.title": "CV-studio",

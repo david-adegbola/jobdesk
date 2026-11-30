@@ -135,6 +135,46 @@ class CvImportParserTests(unittest.TestCase):
         self.assertNotIn("Availableonrequest", text)
         self.assertNotIn("\xbb", text)
 
+    def test_bilingual_cv_splits_finnish_and_english_versions_cleanly(self):
+        bilingual_text = "\n".join([
+            "David Example",
+            "Pesulatyöntekijä",
+            "Vaasa, Finland | +358 40 000 0000 | david@example.test",
+            "Profiili",
+            "Hei! Olen David, ahkera tekijä.",
+            "Koulutus",
+            "2026-nykyhetki: B.Sc, kestävä metsäbiotalous, UEF",
+            "Taidot",
+            "Fyysinen työ: Raskas fyysinen työ",
+            "Suosittelijat",
+            "Suosittelijat pyydettäessä.",
+            "",
+            "David Example",
+            "Laundry Worker",
+            "Summary",
+            "Hi! I am David, a reliable worker.",
+            "Education",
+            "2026-present: B.Sc Sustainable Forest Bioeconomy, UEF",
+            "Skills",
+            "Physical work: Heavy physical work",
+            "References",
+            "Available on request.",
+        ])
+        parsed = cv_import.parse_cv_text(bilingual_text, filename="bilingual_cv.pdf")
+        self.assertIn("versions", parsed)
+        self.assertEqual([v["cv"]["language"] for v in parsed["versions"]], ["fi", "en"])
+        fi_c = parsed["versions"][0]["cv"]["content"]
+        en_c = parsed["versions"][1]["cv"]["content"]
+        self.assertIn("Hei! Olen David", fi_c["summary"])
+        self.assertNotIn("Hi! I am David", fi_c["summary"])
+        self.assertIn("Hi! I am David", en_c["summary"])
+        self.assertNotIn("Hei! Olen David", en_c["summary"])
+        self.assertEqual(en_c["email"], "david@example.test")
+        self.assertIn("Raskas fyysinen työ", fi_c["skills"])
+        self.assertNotIn("Heavy physical work", fi_c["skills"])
+        self.assertIn("Heavy physical work", en_c["skills"])
+        self.assertNotIn("Raskas fyysinen työ", en_c["skills"])
+
 
 class CvImportApiTests(unittest.TestCase):
     setUp_server = test_server.JobApiTests.setUp

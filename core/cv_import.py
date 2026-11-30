@@ -89,6 +89,16 @@ HEADING_MAP = {
 }
 
 
+FI_HEADINGS = {
+    "profiili", "esittely", "yhteenveto", "minusta", "tietoja minusta",
+    "työkokemus", "kokemus", "koulutus", "opinnot",
+    "taidot", "osaaminen", "erityisosaaminen", "ammatillinen osaaminen", "tekninen osaaminen",
+    "projektit", "projektit ja tutkimus", "tutkimus",
+    "sertifikaatit", "pätevyydet", "pätevyydet ja kortit", "kortit", "kortit ja pätevyydet", "kortit ja luvat", "luvat",
+    "kielitaito", "kielet", "harrastukset", "kiinnostuksen kohteet", "suosittelijat", "suositukset",
+}
+
+
 class CvImportError(Exception):
     """Safe, user-facing CV import error."""
 
@@ -440,14 +450,20 @@ def _normalize_heading(line):
     return cleaned
 
 
-def _detect_heading(line):
+def _detect_heading_with_lang(line):
     stripped = line.strip()
     if not stripped or len(stripped) > 48:
-        return None
+        return None, None
     norm = _normalize_heading(stripped)
-    if norm in HEADING_MAP:
-        return HEADING_MAP[norm]
-    return None
+    sec = HEADING_MAP.get(norm)
+    if not sec:
+        return None, None
+    return sec, ("fi" if norm in FI_HEADINGS else "en")
+
+
+def _detect_heading(line):
+    sec, _ = _detect_heading_with_lang(line)
+    return sec
 
 
 def _detect_language(text):
@@ -558,17 +574,44 @@ def _looks_like_name(line):
     return True
 
 
-def parse_cv_text(text, extra_urls=None, filename=""):
-    """Parse raw CV plain text into Jobpult's structured CV dict."""
-    raw_lines = [line.rstrip() for line in (text or "").replace("\r\n", "\n").replace("\r", "\n").splitlines()]
-    non_empty = [line.strip() for line in raw_lines if line.strip()]
-    if len(" ".join(non_empty)) < 25:
-        raise CvImportError(
-            "No readable text was found in this file. Scanned image PDFs aren't supported — try a text-based PDF or DOCX."
-        )
+def _split_bilingual_lines(raw_lines):
+    """If a document contains both a Finnish CV and an English CV (at least 2 shared section types in
+    both languages), split it cleanly at the boundary between the two languages. Returns a list of
+    (forced_lang, lines) chunks, or None when the document is single-language."""
+    headings = []
+    for idx, line in enumerate(raw_lines):
+        sec, hlang = _detect_heading_with_lang(line)
+        if sec:
+            headings.append((idx, sec, hlang))
+    fi_secs = {sec for _, sec, hlang in headings if hlang == "fi"}
+    en_secs = {sec for _, sec, hlang in headings if hlang == "en"}
+    if len(fi_secs & en_secs) < 2:
+        return None
 
+    first_lang = headings[0][2]
+    second_lang = "en" if first_lang == "fi" else "fi"
+    second_start = next((idx for idx, _, hlang in headings if hlang == second_lang), None)
+    if second_start is None:
+        return None
+
+    # Walk backwards from the first heading of the second language to include its header (name/role/contact)
+    # Stop right after the last section of the first language, or at a repeated name line.
+    prev_heading_idx = max((idx for idx, _, hlang in headings if hlang == first_lang and idx < second_start), default=0)
+    first_name = next((ln.strip().casefold() for ln in raw_lines[:headings[0][0]] if _looks_like_name(ln)), "")
+    split_at = second_start
+    if first_name:
+        for i in range(prev_heading_idx + 1, second_start):
+            if raw_lines[i].strip().casefold() == first_name:
+                split_at = i
+                break
+    return [(first_lang, raw_lines[:split_at]), (second_lang, raw_lines[split_at:])]
+
+
+def _parse_single_cv_lines(raw_lines, extra_urls=None, filename="", forced_lang=None):
+    """Parse one single-language CV's lines into Jobpult's structured CV dict."""
+    text = "\n".join(raw_lines)
     content = {k: "" for k in CV_FIELDS}
-    lang = _detect_language(text)
+    lang = forced_lang or _detect_language(text)
 
     # Split into header lines (before first section heading) and named sections
     header_lines = []
@@ -711,6 +754,43 @@ def parse_cv_text(text, extra_urls=None, filename=""):
         "extracted_fields": extracted,
         "filename": Path(filename).name if filename else "",
     }
+
+
+def parse_cv_text(text, extra_urls=None, filename=""):
+    """Parse raw CV plain text into Jobpult's structured CV dict (splitting bilingual FI+EN CVs cleanly)."""
+    raw_lines = [line.rstrip() for line in (text or "").replace("\r\n", "\n").replace("\r", "\n").splitlines()]
+    non_empty = [line.strip() for line in raw_lines if line.strip()]
+    if len(" ".join(non_empty)) < 25:
+        raise CvImportError(
+            "No readable text was found in this file. Scanned image PDFs aren't supported — try a text-based PDF or DOCX."
+        )
+
+    bilingual = _split_bilingual_lines(raw_lines)
+    if bilingual:
+        parsed_versions = [
+            _parse_single_cv_lines(chunk, extra_urls=extra_urls, filename=filename, forced_lang=chunk_lang)
+            for chunk_lang, chunk in bilingual
+        ]
+        # Share contact info across both versions if only one half repeated the contact header
+        shared_keys = ("full_name", "email", "phone", "location", "links")
+        for key in shared_keys:
+            val = next((pv["cv"]["content"][key] for pv in parsed_versions if pv["cv"]["content"][key]), "")
+            if val:
+                for pv in parsed_versions:
+                    if not pv["cv"]["content"][key]:
+                        pv["cv"]["content"][key] = val
+                        if key not in pv["extracted_fields"]:
+                            pv["extracted_fields"].append(key)
+        primary = parsed_versions[0]
+        return {
+            **primary,
+            "versions": [
+                {"cv": pv["cv"], "extracted_fields": pv["extracted_fields"]}
+                for pv in parsed_versions
+            ],
+        }
+
+    return _parse_single_cv_lines(raw_lines, extra_urls=extra_urls, filename=filename)
 
 
 def parse_cv_file(filename, raw_bytes):

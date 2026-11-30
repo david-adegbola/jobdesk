@@ -129,7 +129,11 @@ register({
           const data_base64 = await readFileAsBase64(file);
           const parsed = await api("/api/cvs/parse", { method: "POST", body: { filename: name, data_base64 } });
           editor = createEditorState(parsed.cv, "create");
-          editor.fromImport = { filename: parsed.filename || name, count: (parsed.extracted_fields || []).length };
+          editor.fromImport = {
+            filename: parsed.filename || name,
+            count: (parsed.extracted_fields || []).length,
+            versions: Array.isArray(parsed.versions) && parsed.versions.length > 1 ? parsed.versions : null,
+          };
           status.replaceChildren();
           draw();
           layout.querySelector(".cv-editor h2")?.focus();
@@ -297,7 +301,21 @@ register({
           h("h2", { tabindex: "-1" }, current.mode === "edit" ? current.title
             : current.mode === "copy" ? t("cv.copyOf", { title: current.title.replace(` ${t("cv.copySuffix")}`, "") }) : t("cv.newTitle"))),
         current.mode === "copy" ? h("p", { class: "muted" }, t("cv.copyNote")) : "",
-        current.fromImport ? h("p", { class: "cv-note" }, t("cv.upload.review", { file: current.fromImport.filename, count: current.fromImport.count })) : "",
+        current.fromImport ? h("div", { class: "cv-note" },
+          h("p", { style: "margin: 0" }, t("cv.upload.review", { file: current.fromImport.filename, count: current.fromImport.count })),
+          current.fromImport.versions ? h("div", { class: "row", style: "margin-top: 8px; align-items: center" },
+            h("span", { class: "muted small" }, t("cv.upload.bilingual")),
+            ...current.fromImport.versions.map(v => h("button", {
+              type: "button",
+              class: v.cv.language === current.language ? "small" : "secondary small",
+              onclick: () => {
+                const versions = current.fromImport.versions;
+                const filename = current.fromImport.filename;
+                editor = createEditorState(v.cv, "create");
+                editor.fromImport = { filename, count: (v.extracted_fields || []).length, versions };
+                draw();
+              },
+            }, langName(v.cv.language)))) : "") : "",
         current.fromExample ? h("p", { class: "cv-note" }, t("cv.exampleDraft")) : "",
         current.fromPlan ? h("p", { class: "cv-note" }, (typeof current.fromPlan === "string"
           ? t("cv.plan.based", { title: current.fromPlan }) : t("cv.plan.started")), " ", t("cv.plan.help")) : "",

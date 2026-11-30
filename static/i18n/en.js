@@ -628,6 +628,7 @@ export default {
   "cv.upload.parsing": "Reading your CV…",
   "cv.upload.review": { one: "Imported from “{file}” ({count} field filled). Review and edit the details below, then click Create CV to save.",
     other: "Imported from “{file}” ({count} fields filled). Review and edit the details below, then click Create CV to save." },
+  "cv.upload.bilingual": "Both languages detected — choose which version to load:",
 
   // ---- Admin CV Studio (#/cvstudio)
   "cvstudio.title": "CV Studio",
