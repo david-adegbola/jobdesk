@@ -100,6 +100,75 @@ register({
     }
     const startNew = () => leave(() => { editor = createEditorState(example, "create"); editor.fromExample = true; draw(); });
 
+    function readFileAsBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+          const raw = String(reader.result || "");
+          resolve(raw.includes(",") ? raw.split(",", 2)[1] : raw);
+        };
+        reader.onerror = () => reject(new Error(t("errors.cv.import_corrupt")));
+        reader.readAsDataURL(file);
+      });
+    }
+
+    async function handleUpload(file) {
+      if (!file) return;
+      const name = file.name || "";
+      if (!/\.(pdf|docx)$/i.test(name)) {
+        status.replaceChildren(message(t("errors.cv.import_type"), true));
+        return;
+      }
+      if (file.size > 5 * 1024 * 1024) {
+        status.replaceChildren(message(t("errors.cv.import_size"), true));
+        return;
+      }
+      leave(async () => {
+        status.replaceChildren(message(t("cv.upload.parsing")));
+        try {
+          const data_base64 = await readFileAsBase64(file);
+          const parsed = await api("/api/cvs/parse", { method: "POST", body: { filename: name, data_base64 } });
+          editor = createEditorState(parsed.cv, "create");
+          editor.fromImport = { filename: parsed.filename || name, count: (parsed.extracted_fields || []).length };
+          status.replaceChildren();
+          draw();
+          layout.querySelector(".cv-editor h2")?.focus();
+        } catch (err) {
+          status.replaceChildren(message(err.message, true));
+        }
+      });
+    }
+
+    function makeDropzone(compact = false) {
+      const fileInput = h("input", {
+        type: "file",
+        class: "visually-hidden",
+        accept: ".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        onchange: () => {
+          const [file] = fileInput.files || [];
+          fileInput.value = "";
+          if (file) handleUpload(file);
+        },
+      });
+      const zone = h("div", {
+        class: "cv-dropzone" + (compact ? " is-compact" : ""),
+        ondragenter: e => { e.preventDefault(); zone.classList.add("is-dragover"); },
+        ondragover: e => { e.preventDefault(); zone.classList.add("is-dragover"); },
+        ondragleave: e => { if (!zone.contains(e.relatedTarget)) zone.classList.remove("is-dragover"); },
+        ondrop: e => {
+          e.preventDefault();
+          zone.classList.remove("is-dragover");
+          const file = e.dataTransfer?.files?.[0];
+          if (file) handleUpload(file);
+        },
+      },
+        fileInput,
+        h("p", { class: "cv-dropzone-title" }, compact ? t("cv.upload.compactTitle") : t("cv.upload.title")),
+        h("p", { class: "muted small" }, t("cv.upload.hint")),
+        h("button", { type: "button", class: compact ? "secondary small" : "secondary", onclick: () => fileInput.click() }, t("cv.upload.choose")));
+      return zone;
+    }
+
     function versionsList() {
       const order = [...cvs].sort((a, b) => roles.tailored.has(a.id) - roles.tailored.has(b.id));
       return h("nav", { class: "cv-versions", "aria-label": t("cv.yours") },
@@ -110,6 +179,7 @@ register({
             roles.tailored.has(cv.id) ? h("span", { class: "tag ai" }, t("cv.tailored")) : ""),
           h("span", { class: "muted small" }, t("cv.versionMeta", { language: langName(cv.language), when: updated(cv.updated_at) })))),
         h("button", { type: "button", class: "secondary", "data-focus": "cv-create", onclick: startNew }, t("cv.new")),
+        makeDropzone(true),
         h("p", { class: "muted small" }, t("cv.exampleNote"), " ",
           h("a", { href: "/api/cvs/example.pdf", target: "_blank", rel: "noopener" }, t("cv.examplePdf")), "."));
     }
@@ -121,6 +191,7 @@ register({
         layout.replaceChildren(h("div", { class: "empty-state cv-empty" },
           h("p", { class: "empty-title" }, t("cv.empty")),
           h("p", null, t("cv.empty.text")),
+          makeDropzone(false),
           h("div", { class: "row", style: "justify-content: center" },
             h("button", { type: "button", "data-focus": "cv-create", onclick: startNew }, t("cv.empty.fill")),
             h("a", { class: "btn secondary", href: "/api/cvs/example.pdf", target: "_blank", rel: "noopener" }, t("cv.empty.example")))));
@@ -135,7 +206,7 @@ register({
       const controls = {};
       const textChanged = () => controls.title.value.trim() !== current.original.title
         || fields.some(([key]) => controls[key].value.trim() !== (current.original.content[key] || ""));
-      isDirty = () => textChanged() || controls.language.value !== current.original.language;
+      isDirty = () => Boolean(current.fromImport) || textChanged() || controls.language.value !== current.original.language;
       const languageNote = h("p", { class: "muted small", role: "status" }, current.languageNote || "");
       // Choosing a language opens this CV's version in that language when there is one
       // (a draft from What to study is rebuilt in that language); otherwise the text stays as written.
@@ -226,6 +297,7 @@ register({
           h("h2", { tabindex: "-1" }, current.mode === "edit" ? current.title
             : current.mode === "copy" ? t("cv.copyOf", { title: current.title.replace(` ${t("cv.copySuffix")}`, "") }) : t("cv.newTitle"))),
         current.mode === "copy" ? h("p", { class: "muted" }, t("cv.copyNote")) : "",
+        current.fromImport ? h("p", { class: "cv-note" }, t("cv.upload.review", { file: current.fromImport.filename, count: current.fromImport.count })) : "",
         current.fromExample ? h("p", { class: "cv-note" }, t("cv.exampleDraft")) : "",
         current.fromPlan ? h("p", { class: "cv-note" }, (typeof current.fromPlan === "string"
           ? t("cv.plan.based", { title: current.fromPlan }) : t("cv.plan.started")), " ", t("cv.plan.help")) : "",

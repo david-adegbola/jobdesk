@@ -1187,3 +1187,19 @@ h1, h2, h3, .setting-text strong, .field, legend, .empty-title { overflow-wrap: 
   .studio-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .studio-repo-grid { grid-template-columns: 1fr; }
 }
+
+/* ===== CV upload dropzone ===== */
+.cv-dropzone {
+  display: grid; gap: 6px; justify-items: center; text-align: center;
+  padding: 22px 18px; margin: 16px auto; max-width: 440px; width: 100%;
+  border: 1.5px dashed var(--border-strong); border-radius: var(--radius-lg);
+  background: var(--bg-sunken); transition: border-color var(--motion), background var(--motion);
+}
+.cv-dropzone.is-compact { padding: 14px 12px; margin: 10px 0 6px; max-width: none; }
+.cv-dropzone.is-dragover {
+  border-color: var(--action-primary); background: var(--fit-strength-bg);
+}
+.cv-dropzone-title { margin: 0; font-weight: 600; color: var(--text-primary); font-size: .9375rem; }
+.cv-dropzone.is-compact .cv-dropzone-title { font-size: .875rem; }
+.cv-dropzone p { margin: 0; }
+.cv-dropzone button { margin-top: 4px; }

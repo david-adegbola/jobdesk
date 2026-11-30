@@ -43,7 +43,7 @@ import mailer   # noqa: E402
 import messages  # noqa: E402
 import tasks    # noqa: E402
 from core import fields as core_fields  # noqa: E402
-from core import batch, cv_intelligence, cv_repo, documents, draft, finnish, fit, jobmeta, jobpage, llm, rank  # noqa: E402
+from core import batch, cv_import, cv_intelligence, cv_repo, documents, draft, finnish, fit, jobmeta, jobpage, llm, rank  # noqa: E402
 from core import places as core_places  # noqa: E402
 from core import totp  # noqa: E402
 
@@ -2157,6 +2157,26 @@ def _skills_analysis(user):
     return skills.analyse(jobs, cvs, profiles or list(scraper.PROFILES.values())), cvs
 
 
+@route("POST", "/api/cvs/parse")
+def api_parse_cv(h, m):
+    """Parse an uploaded PDF or DOCX CV and return pre-filled fields for review without saving."""
+    body = h.json()
+    if not isinstance(body, dict):
+        return h.error(400, "Choose a PDF or DOCX file to upload.")
+    filename = body.get("filename")
+    data_b64 = body.get("data_base64")
+    if not isinstance(filename, str) or not isinstance(data_b64, str) or not data_b64.strip() or len(filename) > 255:
+        return h.error(400, "Choose a PDF or DOCX file to upload.")
+    try:
+        raw = base64.b64decode(data_b64, validate=True)
+    except (ValueError, TypeError):
+        return h.error(400, "Could not read this file. Upload a valid PDF or DOCX document.")
+    try:
+        return cv_import.parse_cv_file(filename, raw)
+    except cv_import.CvImportError as err:
+        return h.error(400, str(err))
+
+
 @route("GET", "/api/skills")
 def api_skills(h, m):
     """Skills the visible job ads ask for, compared with this member's own CVs."""
@@ -2595,7 +2615,8 @@ class Handler(BaseHTTPRequestHandler):
         origin = self.headers.get("Origin")
         if method == "POST" and origin and urlparse(origin).netloc != self.headers.get("Host"):
             return self.send(403, {"error": "Cross-site request refused."})
-        if method == "POST" and int(self.headers.get("Content-Length") or 0) > 1_000_000:
+        max_body = 8_000_000 if path == "/api/cvs/parse" else 1_000_000
+        if method == "POST" and int(self.headers.get("Content-Length") or 0) > max_body:
             return self.send(413, {"error": "Request body is too large."})
         self.user = None
         self.session_token = ""
