@@ -45,11 +45,13 @@ function finnishTag(j) {
 
 const regionName = r => (r.en === r.fi ? r.en : lang() === "fi" ? r.fi : `${r.en} (${r.fi})`);
 
-function jobCard(j, onSave) {
+function jobCard(j, onSave, savedCompanies, onSaveCompany) {
   const place = j.municipality || j.location || (j.work_mode === "remote" ? label("mode", "remote") : "");
   const meta = [j.company, place, j.deadline ? closes(j.deadline) : ""].filter(Boolean);
   const pay = salaryText(j);
   const saved = !!j.status;
+  const companyKey = (j.company || "").trim().toLowerCase();
+  const companySaved = companyKey && savedCompanies.has(companyKey);
   return h("article", { class: "job-card discover-card" },
     h("div", { class: "job-main" },
       h("h3", null, j.url ? h("a", { href: j.url, target: "_blank", rel: "noopener", ...sourceAttrs(j) }, j.title)
@@ -74,7 +76,15 @@ function jobCard(j, onSave) {
         j.url ? [" · ", h("a", { href: j.url, target: "_blank", rel: "noopener" }, t("discover.openOriginal"))] : "")),
     h("div", { class: "job-actions" },
       saved ? h("a", { class: "btn secondary small", href: "#/myjobs" }, t(`status.${j.status}`))
-        : h("button", { class: "secondary", "aria-label": t("jobs.saveLabel", { title: j.title }), onclick: e => onSave(j, e.target) }, t("common.save"))));
+        : h("button", { class: "secondary", "aria-label": t("jobs.saveLabel", { title: j.title }), onclick: e => onSave(j, e.target) }, t("common.save")),
+      companyKey ? (companySaved
+        ? h("a", { class: "btn secondary small", href: "#/companies" }, t("companies.savedBadge"))
+        : h("button", {
+          type: "button",
+          class: "link small",
+          "aria-label": t("companies.bookmarkLabel", { name: j.company }),
+          onclick: e => onSaveCompany(j, e.target),
+        }, t("companies.bookmark"))) : ""));
 }
 
 async function renderDiscover(main, query) {
@@ -165,11 +175,40 @@ async function renderDiscover(main, query) {
     fieldNote.textContent = !ticked.length ? t("discover.field.all") : f.field === null ? t("discover.field.mine") : "";
   }
 
+  const savedCompanies = new Set();
+  api("/api/companies").then(r => {
+    for (const c of (r.companies || [])) savedCompanies.add((c.name || "").trim().toLowerCase());
+  }).catch(() => {});
+
   async function save(job, button) {
     button.disabled = true;
     try {
       await api(`/api/jobs/${job.id}/status`, { method: "POST", body: { status: "Saved" } });
       button.replaceWith(h("a", { class: "btn secondary small", href: "#/myjobs" }, t("status.Saved")));
+    } catch (error) {
+      button.disabled = false;
+      results.prepend(message(error.message, true));
+    }
+  }
+
+  async function saveCompany(job, button) {
+    button.disabled = true;
+    try {
+      let website = "";
+      if (job.url) {
+        try {
+          const parsed = new URL(job.url);
+          if (!/(tyomarkkinatori|valtiolle|kuntarekry|duunitori|oikotie|linkedin)/i.test(parsed.hostname)) {
+            website = parsed.origin;
+          }
+        } catch { /* ignore invalid URL */ }
+      }
+      await api("/api/companies", {
+        method: "POST",
+        body: { name: job.company, website_url: website, target_role: job.title || "" },
+      });
+      savedCompanies.add((job.company || "").trim().toLowerCase());
+      button.replaceWith(h("a", { class: "btn secondary small", href: "#/companies" }, t("companies.savedBadge")));
     } catch (error) {
       button.disabled = false;
       results.prepend(message(error.message, true));
@@ -210,7 +249,7 @@ async function renderDiscover(main, query) {
       h("button", { type: "button", class: "secondary small", disabled: data.page >= data.pages,
         onclick: () => { apply({ page: data.page + 1 }, true); focusAfterLoad = true; } }, t("discover.next"))) : "";
     results.replaceChildren(...(data.jobs.length
-      ? [h("h2", { class: "visually-hidden" }, t("discover.results")), h("div", { class: "job-list" }, data.jobs.map(j => jobCard(j, save))), pager]
+      ? [h("h2", { class: "visually-hidden" }, t("discover.results")), h("div", { class: "job-list" }, data.jobs.map(j => jobCard(j, save, savedCompanies, saveCompany))), pager]
       : [h("div", { class: "empty-state" }, h("p", { class: "empty-title" }, t("discover.empty")),
           h("p", null, f.no_finnish ? t("discover.empty.noFinnish") : t("discover.empty.other")))]));
     translation.apply();

@@ -1218,3 +1218,31 @@ h1, h2, h3, .setting-text strong, .field, legend, .empty-title { overflow-wrap: 
 .cv-dropzone.is-compact .cv-dropzone-title { font-size: .875rem; }
 .cv-dropzone p { margin: 0; }
 .cv-dropzone button { margin-top: 4px; }
+
+/* ===== Saved Companies (#/companies) ===== */
+.company-add-card { margin-bottom: 18px; }
+.company-add-summary { cursor: pointer; font-family: var(--font-display); font-weight: 700; font-size: 1.125rem; color: var(--text-primary); list-style: none; }
+.company-add-summary::-webkit-details-marker { display: none; }
+.company-add-form, .company-edit-form { display: grid; gap: 14px; margin-top: 14px; }
+.company-form-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 12px 16px; align-items: start; }
+.company-filters { display: flex; flex-wrap: wrap; gap: 10px 12px; align-items: center; margin: 12px 0 8px; }
+.company-filters input[type="search"] { flex: 1 1 240px; min-width: 0; }
+.company-filters select { flex: 0 1 200px; min-width: 160px; }
+.companies-list { display: grid; gap: 14px; margin-top: 10px; }
+.company-card { display: grid; gap: 10px; }
+.company-card.is-due { border-color: var(--coral-500); }
+.company-card-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.company-card-title { flex: 1 1 240px; min-width: 0; display: grid; gap: 6px; }
+.company-card-title h2 { margin: 0; font-size: 1.25rem; }
+.company-badges { gap: 6px; }
+.company-badges .tag { margin: 0; }
+.company-card-controls { flex: none; }
+.company-status-select { min-height: 38px; font-size: .875rem; }
+.company-reminder-note, .company-notes { margin: 0; white-space: pre-line; }
+.company-links { gap: 8px; }
+.company-links:empty { display: none; }
+.company-edit-details > summary { cursor: pointer; color: var(--link); font-size: .875rem; font-weight: 500; }
+@media (max-width: 600px) {
+  .company-filters select, .company-filters .chip { width: 100%; }
+  .company-card-controls, .company-status-select { width: 100%; }
+}

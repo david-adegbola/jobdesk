@@ -36,9 +36,9 @@ def _event(uid, day, summary, description="", url=""):
     return lines
 
 
-def build(applications, lang="en"):
-    """Deadlines of open applications and interview dates, from today on, in the member's language
-    (the job titles, notes and names stay as written)."""
+def build(applications, lang="en", companies=None):
+    """Deadlines of open applications, interview dates, and company revisit reminders, from today on,
+    in the member's language (the job titles, notes and names stay as written)."""
     say = lambda key, **values: messages.text(lang, key, **values)      # noqa: E731
     today = date.today().isoformat()
     lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Jobpult//EN",
@@ -58,5 +58,11 @@ def build(applications, lang="en"):
                             "\n".join(x for x in (a["next_action"], say("ics.contact", contact=contact) if contact else "",
                                                   a["notes"]) if x),
                             a["url"])
+    for c in (companies or []):
+        rdate = c.get("reminder_date") or ""
+        if rdate and rdate >= today:
+            desc = "\n".join(x for x in (c.get("reminder_note") or "", c.get("target_role") or "", c.get("notes") or "") if x)
+            url = c.get("careers_url") or c.get("website_url") or ""
+            lines += _event(f"company-{c['id']}", rdate, say("ics.company", name=c["name"]), desc, url)
     lines.append("END:VCALENDAR")
     return ("\r\n".join(_fold(l) for l in lines) + "\r\n").encode("utf-8")

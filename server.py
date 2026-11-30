@@ -462,6 +462,7 @@ def api_account_export(h, m):
                                   for d in db.list_all_documents(h.user["id"])],
         "saved_searches": [{"name": s["name"], "query": s["query"], "alerts": bool(s["alerts"]),
                             "created_at": s["created_at"]} for s in db.list_saved_searches(h.user["id"])],
+        "saved_companies": db.list_saved_companies(h.user["id"]),
         # The CV PDFs stored for this account (made when the member viewed or downloaded a CV), as base64
         "cv_pdfs": [{"cv_id": int(path.name.split("-", 1)[0]), "file": path.name,
                      "pdf_base64": base64.b64encode(path.read_bytes()).decode("ascii")}
@@ -2137,10 +2138,123 @@ def api_update_application(h, m):
     return {"ok": True}
 
 
+def _clean_company_url(value):
+    if value is None:
+        return ""
+    if not isinstance(value, str):
+        raise ValueError("Company links must begin with http:// or https://.")
+    u = value.strip()
+    if not u:
+        return ""
+    if not u.lower().startswith(("http://", "https://")):
+        u = "https://" + u
+    if not _valid_job_url(u):
+        raise ValueError("Company links must begin with http:// or https://.")
+    return u
+
+
+def _clean_company_payload(body, *, partial=False):
+    if not isinstance(body, dict):
+        raise ValueError(BODY_ERROR)
+    out = {}
+    if not partial or "name" in body:
+        name = body.get("name")
+        if not isinstance(name, str) or not name.strip() or len(name.strip()) > 160:
+            raise ValueError("Enter the company name (up to 160 characters).")
+        out["name"] = name.strip()
+    for url_key in ("website_url", "careers_url"):
+        if not partial or url_key in body:
+            out[url_key] = _clean_company_url(body.get(url_key, ""))
+    if not partial or "status" in body:
+        st = body.get("status", "Interested")
+        if st not in db.COMPANY_STATUSES:
+            raise ValueError("Choose a valid company status.")
+        out["status"] = st
+    for text_key, limit in (("target_role", 160), ("notes", 4000), ("reminder_note", 300)):
+        if not partial or text_key in body:
+            val = body.get(text_key, "")
+            if val is None:
+                val = ""
+            if not isinstance(val, str) or len(val) > limit:
+                raise ValueError("Company notes or fields are too long.")
+            out[text_key] = val.strip()
+    if not partial or "reminder_date" in body:
+        rdate = body.get("reminder_date", "")
+        if rdate is None:
+            rdate = ""
+        if not isinstance(rdate, str):
+            raise ValueError("Enter a valid reminder date (YYYY-MM-DD).")
+        rdate = rdate.strip()
+        if rdate:
+            try:
+                date.fromisoformat(rdate)
+            except ValueError:
+                raise ValueError("Enter a valid reminder date (YYYY-MM-DD).") from None
+        out["reminder_date"] = rdate
+    return out
+
+
+def _enrich_companies(user, companies):
+    today_iso = date.today().isoformat()
+    # Count open vacancies in Jobpult matching each bookmarked company (case-insensitive)
+    open_counts = {}
+    for j in db.list_jobs(user["id"]):
+        comp = (j.get("company") or "").strip().casefold()
+        if comp and j.get("listing_status", "active") == "active":
+            open_counts[comp] = open_counts.get(comp, 0) + 1
+    out = []
+    for c in companies:
+        rdate = c.get("reminder_date") or ""
+        out.append({
+            **c,
+            "reminder_due": bool(rdate and rdate <= today_iso),
+            "open_jobs_count": open_counts.get((c.get("name") or "").strip().casefold(), 0),
+        })
+    return out
+
+
+@route("GET", "/api/companies")
+def api_list_companies(h, m):
+    companies = _enrich_companies(h.user, db.list_saved_companies(h.user["id"]))
+    return {"companies": companies, "statuses": list(db.COMPANY_STATUSES)}
+
+
+@route("POST", "/api/companies")
+def api_save_company(h, m):
+    try:
+        data = _clean_company_payload(h.json(), partial=False)
+        company, created = db.save_company(h.user["id"], **data)
+    except ValueError as err:
+        return h.error(400, str(err))
+    enriched = _enrich_companies(h.user, [company])[0]
+    return {"company": enriched, "created": created}
+
+
+@route("POST", r"/api/companies/(\d+)")
+def api_update_company(h, m):
+    cid = int(m.group(1))
+    try:
+        data = _clean_company_payload(h.json(), partial=True)
+        updated = db.update_saved_company(cid, h.user["id"], data)
+    except ValueError as err:
+        return h.error(400, str(err))
+    if not updated:
+        return h.error(404, "Saved company not found.")
+    return {"company": _enrich_companies(h.user, [updated])[0]}
+
+
+@route("POST", r"/api/companies/(\d+)/delete")
+def api_delete_company(h, m):
+    if not db.delete_saved_company(int(m.group(1)), h.user["id"]):
+        return h.error(404, "Saved company not found.")
+    return {"ok": True}
+
+
 @route("GET", "/api/calendar.ics")
 def api_calendar(h, m):
     applications = [safe_application(item) for item in visible_applications(h.user)]
-    return (ics.build(applications, messages.language_of(h.user)), "text/calendar; charset=utf-8",
+    companies = db.list_saved_companies(h.user["id"])
+    return (ics.build(applications, messages.language_of(h.user), companies=companies), "text/calendar; charset=utf-8",
             {"Content-Disposition": 'attachment; filename="jobpult.ics"'})
 
 

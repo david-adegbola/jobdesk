@@ -493,6 +493,28 @@ def _migration_8_cv_repo_studio(conn):
     """)
 
 
+def _migration_9_saved_companies(conn):
+    """Bookmarked companies for proactive job searching (separate from saved job vacancies)."""
+    conn.executescript("""
+    CREATE TABLE IF NOT EXISTS saved_companies (
+      id INTEGER PRIMARY KEY,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      website_url TEXT NOT NULL DEFAULT '',
+      careers_url TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'Interested',
+      target_role TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      reminder_date TEXT NOT NULL DEFAULT '',
+      reminder_note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE (user_id, name COLLATE NOCASE)
+    );
+    CREATE INDEX IF NOT EXISTS saved_companies_user ON saved_companies (user_id, reminder_date, updated_at);
+    """)
+
+
 MIGRATIONS = [
     (1, "career fields stored per job", _migration_1_job_fields),
     (2, "job details read from the ad", _migration_2_job_details),
@@ -502,7 +524,10 @@ MIGRATIONS = [
     (6, "authenticator codes for administrators", _migration_6_admin_totp),
     (7, "interface language and theme per member", _migration_7_display_preferences),
     (8, "CV repository sync, revisions and job CV recommendations", _migration_8_cv_repo_studio),
+    (9, "saved companies for proactive job searching", _migration_9_saved_companies),
 ]
+
+COMPANY_STATUSES = ("Interested", "Monitoring", "Ready to Apply", "Applied")
 
 LANGUAGES = ("en", "fi")
 THEMES = ("system", "light", "dark")
@@ -1052,6 +1077,7 @@ def delete_user(user_id):
                     "DELETE FROM documents WHERE user_id=?",
                     "DELETE FROM fit_evaluations WHERE user_id=?",
                     "DELETE FROM saved_searches WHERE user_id=?",
+                    "DELETE FROM saved_companies WHERE user_id=?",
                     "DELETE FROM jobs WHERE user_id=? AND private=1",       # their own collected jobs go too
                     "UPDATE jobs SET user_id=1 WHERE user_id=?",              # shared ads stay for others
                     "DELETE FROM users WHERE id=?"):       # cascades: sessions, cvs, cv_imports, news state, feedback
@@ -1887,3 +1913,105 @@ def list_job_cv_recommendations(user_id):
         rows = conn.execute("SELECT * FROM job_cv_recommendations WHERE user_id=? ORDER BY updated_at DESC",
                             (user_id,)).fetchall()
     return [_rec_row(r) for r in rows]
+
+
+# ---------------------------------------------------------------- Saved companies (proactive search)
+
+def list_saved_companies(user_id):
+    with connect() as conn:
+        rows = conn.execute(
+            """SELECT id, name, website_url, careers_url, status, target_role, notes,
+                      reminder_date, reminder_note, created_at, updated_at
+               FROM saved_companies
+               WHERE user_id=?
+               ORDER BY CASE WHEN reminder_date != '' THEN 0 ELSE 1 END,
+                        reminder_date ASC,
+                        updated_at DESC""",
+            (user_id,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
+def get_saved_company(company_id, user_id):
+    with connect() as conn:
+        row = conn.execute(
+            """SELECT id, name, website_url, careers_url, status, target_role, notes,
+                      reminder_date, reminder_note, created_at, updated_at
+               FROM saved_companies WHERE id=? AND user_id=?""",
+            (company_id, user_id),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def save_company(user_id, name, *, website_url="", careers_url="", status="Interested",
+                 target_role="", notes="", reminder_date="", reminder_note=""):
+    """Bookmark a company (separate from saved jobs). If already bookmarked by name, returns the
+    existing row (filling in blank website/careers URLs if provided)."""
+    clean_name = (name or "").strip()
+    if not clean_name:
+        raise ValueError("Enter the company name (up to 160 characters).")
+    if status not in COMPANY_STATUSES:
+        raise ValueError("Choose a valid company status.")
+    ts = now()
+    with connect() as conn:
+        existing = conn.execute(
+            "SELECT * FROM saved_companies WHERE user_id=? AND name=? COLLATE NOCASE",
+            (user_id, clean_name),
+        ).fetchone()
+        if existing:
+            updates, vals = [], []
+            if website_url and not existing["website_url"]:
+                updates.append("website_url=?")
+                vals.append(website_url)
+            if careers_url and not existing["careers_url"]:
+                updates.append("careers_url=?")
+                vals.append(careers_url)
+            if updates:
+                updates.append("updated_at=?")
+                vals.extend([ts, existing["id"], user_id])
+                conn.execute(f"UPDATE saved_companies SET {', '.join(updates)} WHERE id=? AND user_id=?", vals)
+            row = conn.execute("SELECT * FROM saved_companies WHERE id=?", (existing["id"],)).fetchone()
+            return dict(row), False
+        cur = conn.execute(
+            """INSERT INTO saved_companies
+               (user_id, name, website_url, careers_url, status, target_role, notes,
+                reminder_date, reminder_note, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (user_id, clean_name, website_url, careers_url, status, target_role, notes,
+             reminder_date, reminder_note, ts, ts),
+        )
+        row = conn.execute("SELECT * FROM saved_companies WHERE id=?", (cur.lastrowid,)).fetchone()
+    return dict(row), True
+
+
+def update_saved_company(company_id, user_id, fields):
+    allowed = {"name", "website_url", "careers_url", "status", "target_role", "notes", "reminder_date", "reminder_note"}
+    sets, vals = [], []
+    for k, v in fields.items():
+        if k not in allowed:
+            continue
+        if k == "status" and v not in COMPANY_STATUSES:
+            raise ValueError("Choose a valid company status.")
+        if k == "name" and not str(v or "").strip():
+            raise ValueError("Enter the company name (up to 160 characters).")
+        sets.append(f"{k}=?")
+        vals.append(v)
+    if not sets:
+        return get_saved_company(company_id, user_id)
+    sets.append("updated_at=?")
+    vals.extend([now(), company_id, user_id])
+    with connect() as conn:
+        try:
+            res = conn.execute(f"UPDATE saved_companies SET {', '.join(sets)} WHERE id=? AND user_id=?", vals)
+        except sqlite3.IntegrityError:
+            raise ValueError("You have already saved a company with that name.") from None
+        if not res.rowcount:
+            return None
+        row = conn.execute("SELECT * FROM saved_companies WHERE id=? AND user_id=?", (company_id, user_id)).fetchone()
+    return dict(row) if row else None
+
+
+def delete_saved_company(company_id, user_id):
+    with connect() as conn:
+        res = conn.execute("DELETE FROM saved_companies WHERE id=? AND user_id=?", (company_id, user_id))
+    return res.rowcount > 0

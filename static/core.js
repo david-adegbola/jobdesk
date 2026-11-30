@@ -273,7 +273,7 @@ const ICON = {
 const SECTIONS = [
   { id: "home", pages: ["home"] },
   { id: "discover", pages: ["jobs"] },
-  { id: "myjobs", pages: ["myjobs", "shortlist"] },
+  { id: "myjobs", pages: ["myjobs", "companies", "shortlist"] },
   { id: "applications", short: true, pages: ["tracker", "prepare", "draft"] },
   { id: "cv", pages: ["cvs", "cvstudio"] },
   { id: "profile", pages: ["account", "study"], avatar: true },
