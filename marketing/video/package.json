@@ -1,0 +1,23 @@
+{
+  "name": "jobpult-product-demo",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Professional SaaS product demo video for Jobpult (16:9 and 9:16) built with Remotion and StageShow craft.",
+  "scripts": {
+    "studio": "remotion studio --no-open",
+    "render:16x9": "remotion render src/index.ts JobpultDemo16x9 out/jobpult-demo-16x9.mp4 --codec=h264 --crf=18",
+    "render:9x16": "remotion render src/index.ts JobpultDemo9x16 out/jobpult-demo-9x16.mp4 --codec=h264 --crf=18",
+    "render:all": "npm run render:16x9 && npm run render:9x16"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.242",
+    "@remotion/transitions": "4.0.242",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "remotion": "4.0.242"
+  },
+  "devDependencies": {
+    "@types/react": "18.3.1",
+    "typescript": "5.6.3"
+  }
+}

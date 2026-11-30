@@ -1,0 +1,21 @@
+@font-face {
+  font-family: 'Bricolage Grotesque';
+  font-style: normal;
+  font-weight: 500 800;
+  src: url('../public/fonts/bricolage-grotesque-normal-500-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Instrument Sans';
+  font-style: normal;
+  font-weight: 400 700;
+  src: url('../public/fonts/instrument-sans-normal-400-latin.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'Instrument Serif';
+  font-style: italic;
+  font-weight: 400;
+  src: url('../public/fonts/instrument-serif-italic-400-latin.woff2') format('woff2');
+}
+* {
+  box-sizing: border-box;
+}
