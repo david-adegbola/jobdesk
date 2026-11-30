@@ -70,7 +70,7 @@ apt_get() {
 }
 
 install_latex_packages() {
-  if command -v pdflatex >/dev/null && command -v kpsewhich >/dev/null \
+  if command -v pdflatex >/dev/null && command -v pdftotext >/dev/null && command -v kpsewhich >/dev/null \
     && kpsewhich libertine.sty >/dev/null && kpsewhich fontawesome.sty >/dev/null \
     && kpsewhich tikz.sty >/dev/null && kpsewhich finnish.ldf >/dev/null; then
     return
@@ -78,7 +78,7 @@ install_latex_packages() {
   export DEBIAN_FRONTEND=noninteractive
   apt_get update -qq
   apt_get install -y -qq --no-install-recommends \
-    texlive-latex-extra texlive-fonts-extra texlive-lang-european >/dev/null
+    poppler-utils texlive-latex-extra texlive-fonts-extra texlive-lang-european >/dev/null
 }
 
 if [ "${1:-}" = "--update" ]; then
@@ -94,7 +94,7 @@ echo "== Packages"
 export DEBIAN_FRONTEND=noninteractive
 apt_get update -qq
 apt_get install -y -qq --no-install-recommends \
-  python3 git sqlite3 curl caddy unattended-upgrades \
+  python3 git sqlite3 curl caddy unattended-upgrades poppler-utils \
   texlive-latex-extra texlive-fonts-extra texlive-lang-european >/dev/null
 
 echo "== Firewall"

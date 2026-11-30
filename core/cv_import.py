@@ -282,11 +282,41 @@ def _decode_pdf_hex(hex_bytes):
         return data.decode("latin-1", errors="replace")
 
 
+BINARY_STREAM_MARKERS = (
+    b"/Subtype /Image", b"/Subtype/Image",
+    b"/Subtype /Type1C", b"/Subtype/Type1C",
+    b"/Subtype /CIDFontType0C", b"/Subtype/CIDFontType0C",
+    b"/Subtype /OpenType", b"/Subtype/OpenType",
+    b"/Subtype /XML", b"/Subtype/XML",
+    b"/Type /XRef", b"/Type/XRef",
+    b"/Type /ObjStm", b"/Type/ObjStm",
+    b"/FontFile", b"/Length1", b"/Metadata",
+)
+
+
+def _is_garbled_line(line):
+    """Detect binary/font garbage lines that slipped through a PDF stream."""
+    s = line.strip()
+    if not s:
+        return False
+    # Control chars (other than tab) are never real CV text
+    if any(ord(ch) < 32 and ch != "\t" for ch in s):
+        return True
+    # Count normal letters/digits/common punctuation vs high-bit / symbol noise
+    normal = sum(1 for ch in s if ch.isalnum() or ch in " .,;:-–—/()@+#'\"%&!?•·|[]")
+    if len(s) >= 6 and (normal / len(s)) < 0.65:
+        return True
+    # Dense Latin-1 extended noise (e.g. "5!»yÝg©Ðºr'P") has many non-Finnish high-bit chars
+    unusual_hi = sum(1 for ch in s if ord(ch) > 127 and ch not in "äöåÄÖÅéÉèÈüÜñÑ–—•·€’‘“”")
+    if len(s) >= 4 and (unusual_hi / len(s)) > 0.25:
+        return True
+    return False
+
+
 def _extract_pdf_fallback(raw_bytes):
     """Pure-Python stdlib fallback PDF text extractor for uncompressed and FlateDecode text streams."""
     chunks = []
     urls = []
-    # Extract URI annotations (e.g. /URI (https://...))
     for um in re.finditer(rb"/URI\s*\(([^()\\]*(?:\\.[^()\\]*)*)\)", raw_bytes):
         u = _decode_pdf_literal(um.group(1)).strip()
         if u.startswith(("http://", "https://")):
@@ -294,9 +324,12 @@ def _extract_pdf_fallback(raw_bytes):
 
     total_inflated = 0
     for sm in re.finditer(rb"stream\r?\n(.*?)\r?\nendstream", raw_bytes, re.S):
+        # Inspect the object dictionary immediately preceding `stream` and skip fonts/images/metadata
+        header_window = raw_bytes[max(0, sm.start() - 400):sm.start()]
+        if any(marker in header_window for marker in BINARY_STREAM_MARKERS):
+            continue
         stream_data = sm.group(1)
         data = stream_data
-        # Try zlib decompression (FlateDecode)
         if len(stream_data) >= 2:
             try:
                 inflated = zlib.decompress(stream_data)
@@ -306,16 +339,30 @@ def _extract_pdf_fallback(raw_bytes):
                 data = inflated
             except zlib.error:
                 pass
-        if b"BT" not in data or (b"Tj" not in data and b"TJ" not in data and b"'" not in data):
+        # Must look like a real PDF content stream with text operators (never match bare single quote)
+        if b"BT" not in data or b"ET" not in data or (b"Tj" not in data and b"TJ" not in data):
             continue
+        # Reject binary streams that accidentally contain the bytes BT/ET/Tj
+        sample = data[:1024]
+        ctrl = sum(1 for b in sample if b < 9 or (13 < b < 32) or b > 126)
+        if sample and (ctrl / len(sample)) > 0.20:
+            continue
+
         for bt in re.finditer(rb"BT\b(.*?)\bET", data, re.S):
             block = bt.group(1)
             line_parts = []
             pos = 0
             n = len(block)
+            in_array = False
             while pos < n:
                 ch = block[pos]
-                if ch == 40:                # '(' literal string
+                if ch == 91:                # '[' start of TJ array
+                    in_array = True
+                    pos += 1
+                elif ch == 93:              # ']' end of TJ array
+                    in_array = False
+                    pos += 1
+                elif ch == 40:              # '(' literal string
                     depth = 1
                     j = pos + 1
                     while j < n and depth > 0:
@@ -335,13 +382,25 @@ def _extract_pdf_fallback(raw_bytes):
                         break
                     line_parts.append(_decode_pdf_hex(block[pos + 1:end]))
                     pos = end + 1
+                elif in_array and (ch == 45 or 48 <= ch <= 57):           # TJ kerning number
+                    j = pos + 1
+                    while j < n and (48 <= block[j] <= 57 or block[j] == 46):
+                        j += 1
+                    try:
+                        kern = float(block[pos:j])
+                        if kern <= -120 and line_parts and not line_parts[-1].endswith((" ", "\n")):
+                            line_parts.append(" ")
+                    except ValueError:
+                        pass
+                    pos = j
                 elif block[pos:pos + 2] in (b"Td", b"TD", b"T*", b"Tm"):
                     if line_parts and not line_parts[-1].endswith("\n"):
                         line_parts.append("\n")
                     pos += 2
                 else:
                     pos += 1
-            text = "".join(line_parts).strip()
+            cleaned_lines = [ln for ln in "".join(line_parts).splitlines() if not _is_garbled_line(ln)]
+            text = "\n".join(cleaned_lines).strip()
             if text:
                 chunks.append(text)
     return "\n".join(chunks), urls

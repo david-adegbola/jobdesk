@@ -113,6 +113,28 @@ class CvImportParserTests(unittest.TestCase):
         with self.assertRaisesRegex(cv_import.CvImportError, "No readable text"):
             cv_import.parse_cv_file("scanned.pdf", b"%PDF-1.4\n%%EOF\n")
 
+    def test_pdf_fallback_skips_binary_font_streams_and_preserves_tj_spaces(self):
+        content_stream = zlib.compress(
+            b"BT /F1 11 Tf 50 750 Td "
+            b"[(Aino) -250 (Makela)] TJ 0 -14 Td "
+            b"(References) Tj 0 -14 Td "
+            b"[(Available) -250 (on) -250 (request.)] TJ ET"
+        )
+        fake_font = zlib.compress(b"\x80\x81\x82BT (5!\xbb\xfdy\xddg\xa9\xd0\xba'P) Tj ET\x90\x91")
+        pdf = (
+            b"%PDF-1.4\n"
+            b"1 0 obj << /Filter /FlateDecode /Length " + str(len(content_stream)).encode() + b" >>\n"
+            b"stream\n" + content_stream + b"\nendstream\nendobj\n"
+            b"2 0 obj << /Subtype /Type1C /FontFile3 2 0 R /Filter /FlateDecode /Length "
+            + str(len(fake_font)).encode() + b" >>\n"
+            b"stream\n" + fake_font + b"\nendstream\nendobj\n"
+            b"%%EOF\n"
+        )
+        text, _ = cv_import._extract_pdf_fallback(pdf)
+        self.assertIn("Available on request.", text)
+        self.assertNotIn("Availableonrequest", text)
+        self.assertNotIn("\xbb", text)
+
 
 class CvImportApiTests(unittest.TestCase):
     setUp_server = test_server.JobApiTests.setUp
