@@ -44,6 +44,8 @@ def main():
                 before = code[:m.start()]
                 if re.search(r"\bt\(\s*$|has\(\s*$|querySelector(All)?\(\s*$|class:\s*$|[\w-]+=\s*$", before):
                     continue
+                if re.search(r"\[\s*$", before) and re.match(r'\s*,\s*"', code[m.end():]):
+                    continue                  # an ["English", "Suomi"] pair, as in static/labels.js
                 if SKIP.match(text) or not looks_english(text):
                     continue
                 hits.append((path.relative_to(ROOT), number, text[:90]))

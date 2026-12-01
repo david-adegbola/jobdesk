@@ -17,7 +17,11 @@ const PAGE = 60;            // a long stage shows this many cards, then "Show mo
 
 // The one next step: the member's own, else a follow-up reminder, else what usually comes next
 function nextStep(a) {
-  if (a.next_action || a.next_action_date) return { text: `${a.overdue ? `${t("tracker.overdue")} ` : ""}${a.next_action || t("dash.nextStep")}${a.next_action_date ? ` · ${M.formatDay(a.next_action_date)}` : ""}`, overdue: a.overdue };
+  if (a.next_action || a.next_action_date) {
+    const what = [a.overdue && t("tracker.overdue"), a.next_action || t("dash.nextStep")].filter(Boolean).join(" ");
+    const when = a.next_action_date ? ` · ${M.formatDay(a.next_action_date)}` : "";
+    return { text: what + when, overdue: a.overdue };
+  }
   if (a.follow_up) return { text: a.follow_up };
   if (a.closed && (a.status === "Saved" || a.status === "Shortlisted")) return { text: t("tracker.next.closed") };
   if (a.status === "Saved" || a.status === "Shortlisted") return { text: t("tracker.next.prepare"), href: `#/prepare?job=${a.job_id}` };
