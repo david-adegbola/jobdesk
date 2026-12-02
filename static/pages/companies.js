@@ -1,9 +1,17 @@
 // Saved Companies (#/companies): proactive job-search bookmarks for employers you want to follow
 // even when they currently have no open vacancies. Kept strictly separate from saved jobs.
-import { api, h, message, register } from "../core.js";
+import { api, h, message, register, showFormError } from "../core.js";
 import { fullDate, parseDay, t } from "../i18n.js";
 
 const STATUSES = ["Interested", "Monitoring", "Ready to Apply", "Applied"];
+
+// Which box each server error is about, for showFormError. One message covers both links, so it points at
+// whichever link isn't a web address (the server adds a missing https:// itself, so check it the same way).
+function companyFields(name, careers, website, date, notes) {
+  const isLink = v => { try { return !/\s/.test(v) && !!new URL(/^https?:\/\//i.test(v) ? v : `https://${v}`).hostname.includes("."); } catch { return false; } };
+  const badLink = () => [careers, website].find(i => i.value.trim() && !isLink(i.value.trim())) || careers;
+  return { "company.name": name, "company.duplicate": name, "company.url": badLink, "company.date": date, "company.notes": notes };
+}
 
 function statusKey(s) {
   return `companies.status.${s}`;
@@ -70,7 +78,7 @@ register({
           addFeedback.replaceChildren(message(res.created ? t("companies.added", { name: res.company.name }) : t("companies.alreadySaved", { name: res.company.name })));
           await load();
         } catch (err) {
-          addFeedback.replaceChildren(message(err.message, true));
+          showFormError(addForm, addFeedback, err, companyFields(nameIn, careersIn, websiteIn, reminderDateIn, notesIn));
         } finally {
           btn.disabled = false;
         }
@@ -184,7 +192,7 @@ register({
             companies = companies.map(item => (item.id === c.id ? res.company : item));
             draw();
           } catch (err) {
-            cardMsg.replaceChildren(message(err.message, true));
+            showFormError(editForm, cardMsg, err, companyFields(eName, eCareers, eWebsite, eDate, eNotes));
           } finally {
             btn.disabled = false;
           }

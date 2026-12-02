@@ -125,9 +125,11 @@ async function renderDiscover(main, query) {
     ["entry", t("discover.toggle.entry"), () => f.level.includes("entry"), () => apply({ level: toggle(f.level, "entry") })],
     ["remote", t("discover.toggle.remote"), () => f.mode.includes("remote"), () => apply({ mode: toggle(f.mode, "remote") })],
   ];
+  // An "on" chip is filled AND carries a tick, so it reads as selected without relying on colour
   const toggleButtons = toggles.map(([id, text, on, click]) =>
     h("button", { type: "button", class: "chip toggle" + (id === "no_finnish" ? " toggle-key" : ""), "data-toggle": id,
-      "aria-pressed": on() ? "true" : "false", onclick: click }, text, h("span", { class: "toggle-count" })));
+      "aria-pressed": on() ? "true" : "false", onclick: click },
+      h("span", { class: "chip-tick", "aria-hidden": "true" }, "✓"), text, h("span", { class: "toggle-count" })));
 
   const checks = (key, group, codes) => h("fieldset", null, h("legend", null, group),
     ...codes.map(([code, text]) => h("label", { class: "check" },
@@ -149,8 +151,16 @@ async function renderDiscover(main, query) {
   const sort = h("select", { "aria-label": t("discover.sort"), onchange: () => apply({ sort: sort.value }) },
     h("option", { value: "newest", selected: f.sort === "newest" }, t("discover.sort.newest")),
     h("option", { value: "deadline", selected: f.sort === "deadline" }, t("discover.sort.deadline")));
+  // How many filters are on, so one hidden in the folded "More filters" panel is never a surprise
+  const activeInMore = () => LIST_KEYS.reduce((n, k) => n + f[k].length, 0) + (f.paid ? 1 : 0) + (f.with_studies ? 1 : 0)
+    + (f.field ? f.field.length : 0);
+  const activeTotal = () => activeInMore() + (f.no_finnish ? 1 : 0) + (f.q.trim() ? 1 : 0) + (f.region ? 1 : 0);
+  const moreBadge = h("span", { class: "filter-badge" });
+  const clearAll = () => apply({ q: "", region: "", sort: "newest", field: [],
+    ...Object.fromEntries(LIST_KEYS.map(k => [k, []])), ...Object.fromEntries(FLAG_KEYS.map(k => [k, false])) });
+  const clearQuick = h("button", { type: "button", class: "chip chip-clear", onclick: clearAll }, t("discover.clear"));
   const more = h("details", { class: "discover-more" },
-    h("summary", null, t("discover.more")),
+    h("summary", null, t("discover.more"), moreBadge),
     h("div", { class: "discover-filters" },
       fieldChecks,
       checks("level", t("discover.level"), pairs("level")),
@@ -160,8 +170,7 @@ async function renderDiscover(main, query) {
       h("fieldset", null, h("legend", null, t("discover.students")),
         flag("paid", t("discover.paid")), flag("with_studies", t("discover.withStudiesFilter")))),
     h("div", { class: "row" }, h("label", { class: "field inline" }, t("discover.sort"), " ", sort),
-      h("button", { type: "button", class: "secondary small", onclick: () => apply({ q: "", region: "", sort: "newest", field: [],
-        ...Object.fromEntries(LIST_KEYS.map(k => [k, []])), ...Object.fromEntries(FLAG_KEYS.map(k => [k, false])) }) }, t("discover.clear"))));
+      h("button", { type: "button", class: "secondary small", onclick: clearAll }, t("discover.clear"))));
 
   function syncControls() {
     search.value = f.q;
@@ -173,6 +182,10 @@ async function renderDiscover(main, query) {
     const ticked = shownFields();
     for (const input of more.querySelectorAll("input[data-field]")) input.checked = ticked.includes(input.value);
     fieldNote.textContent = !ticked.length ? t("discover.field.all") : f.field === null ? t("discover.field.mine") : "";
+    const inMore = activeInMore();
+    moreBadge.textContent = inMore ? t("discover.more.active", { count: inMore }) : "";
+    moreBadge.hidden = !inMore;
+    clearQuick.hidden = !activeTotal();
   }
 
   const savedCompanies = new Set();
@@ -223,7 +236,8 @@ async function renderDiscover(main, query) {
     let data;
     try { data = await api(`/api/search?${toQuery(f)}`); }
     catch (error) {
-      results.replaceChildren(message(error.message, true));
+      if (mine !== request || error.name === "AbortError") return;     // a newer search, or the page was left
+      results.replaceChildren(message(error.message, true, load));
       results.setAttribute("aria-busy", "false");
       return;
     }
@@ -317,7 +331,7 @@ async function renderDiscover(main, query) {
         h("p", { class: "muted" }, t("discover.lede"))),
       h("div", { class: "page-head-side" }, checkStatus, checkBtn || "")),
     searchForm,
-    h("div", { class: "row chip-row discover-toggles", role: "group", "aria-label": t("discover.quick") }, ...toggleButtons),
+    h("div", { class: "row chip-row discover-toggles", role: "group", "aria-label": t("discover.quick") }, ...toggleButtons, clearQuick),
     more, saved, h("div", { class: "row discover-count" }, count, saveBtn), savedFeedback,
     translation.element, results);
   await load();

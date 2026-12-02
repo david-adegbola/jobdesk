@@ -17,6 +17,7 @@ let pageSignal = null;          // aborts the current page's reads when the memb
 // text; a code we have words for is shown in the current language, anything else in English.
 export function errorText(data, status) {
   if (data?.code && data.code !== "unknown" && has(`errors.${data.code}`)) return t(`errors.${data.code}`, data.vars || {});
+  if (status >= 500) return t("errors.server");          // never a bare status code or a stack trace
   return data?.error || data?.message || t("errors.requestFailed", { status });
 }
 
@@ -34,10 +35,15 @@ export async function api(path, options = {}) {
   const opts = { ...rest, headers: { "Content-Type": "application/json", "Accept-Language": lang(), ...(options.headers || {}) } };
   if (isRead && !opts.signal && pageSignal) opts.signal = pageSignal;
   if (opts.body && typeof opts.body !== "string") opts.body = JSON.stringify(opts.body);
-  const res = await fetch(path, opts);
+  let res;
+  try { res = await fetch(path, opts); }
+  catch (error) {                        // offline or the server is down: the browser's own words are no help
+    if (error.name === "AbortError") throw error;
+    throw Object.assign(new Error(t("errors.network")), { code: "network" });
+  }
   let data;
   try { data = await res.json(); }
-  catch { throw new Error(t("errors.unexpected", { status: res.status })); }
+  catch { throw Object.assign(new Error(t(res.status >= 500 ? "errors.server" : "errors.unexpected", { status: res.status })), { code: "server" }); }
   if (!res.ok) {
     if (res.status === 401 && !path.startsWith("/api/auth/")) {
       currentUser = null;
@@ -54,8 +60,42 @@ export async function api(path, options = {}) {
   return data;
 }
 
-export function message(text, isError) {
-  return h("p", { class: "msg" + (isError ? " err" : ""), role: isError ? "alert" : "status" }, text);
+// retry: for an error that may pass (a lost connection, a server hiccup), a "Try again" button that runs it
+export function message(text, isError, retry) {
+  const box = h("p", { class: "msg" + (isError ? " err" : ""), role: isError ? "alert" : "status" }, text);
+  if (retry) box.append(" ", h("button", { type: "button", class: "secondary small msg-retry",
+    onclick: () => { box.remove(); retry(); } }, t("errors.retry")));
+  return box;
+}
+
+// An error about one field goes under that field: marked invalid, read out with it, and focused, so the member
+// sees which box to fix. fields maps an error code to its input (or a function that finds it); any other error
+// goes into feedback at the top as before. The note goes away as soon as the member edits the field.
+let fieldErrorIds = 0;
+export function clearFieldErrors(form) {
+  for (const note of form.querySelectorAll(".field-error")) note.remove();
+  for (const input of form.querySelectorAll("[aria-invalid]")) {
+    input.removeAttribute("aria-invalid");
+    const before = input.dataset.describedBefore;
+    if (before) input.setAttribute("aria-describedby", before); else input.removeAttribute("aria-describedby");
+    delete input.dataset.describedBefore;
+  }
+}
+export function showFormError(form, feedback, error, fields = {}) {
+  clearFieldErrors(form);
+  const found = fields[error.code];
+  const input = typeof found === "function" ? found() : found;
+  if (!input) { feedback.replaceChildren(message(error.message, true)); return; }
+  feedback.replaceChildren();
+  const id = `field-error-${++fieldErrorIds}`;
+  input.dataset.describedBefore = input.getAttribute("aria-describedby") || "";
+  input.setAttribute("aria-describedby", `${input.dataset.describedBefore} ${id}`.trim());
+  input.setAttribute("aria-invalid", "true");
+  // Inside the field's own box, so a grid of fields keeps it under the right one. aria-hidden keeps it out of
+  // the label's name; aria-describedby still reads it when focus lands on the field (no double reading).
+  input.after(h("span", { class: "field-error", id, "aria-hidden": "true" }, error.message));
+  input.focus();
+  input.addEventListener("input", () => clearFieldErrors(form), { once: true });
 }
 
 export const today = () => new Date().toISOString().slice(0, 10);
@@ -144,7 +184,9 @@ function renderLogin(main) {
           authConfig.dev_email ? h("p", { class: "muted small" }, t("auth.devEmail")) : "",
           h("button", { type: "button", class: "secondary", onclick: () => draw() }, t("auth.useAnother"))));
       } catch (error) {
-        feedback.replaceChildren(message(error.message, true));
+        const field = name => () => form.querySelector(`[name="${name}"]`);
+        showFormError(form, feedback, error, { "auth.email_needed": field("email"), "auth.email_invalid": field("email"),
+          "auth.account_exists": field("email"), "auth.name_needed": field("name"), "auth.invite_invalid": field("invite") });
         button.disabled = false;
       }
     } },
@@ -235,7 +277,7 @@ function askForCode(main, ticket) {
       const result = await api("/api/auth/code", { method: "POST", body: { ticket, code: input.value.trim() } });
       await signedIn(result.user);
     } catch (error) {
-      feedback.replaceChildren(message(error.message, true));
+      showFormError(form, feedback, error, { "auth.code_wrong": input, "auth.code_needed": input });
       button.disabled = false;
       input.select();
       if (["auth.code_expired", "auth.code_attempts"].includes(error.code)) {      // a new link is needed
@@ -376,7 +418,7 @@ async function show(focusMain = false) {
   try { await page.render(view, location.hash.split("?")[1] || ""); }
   catch (error) {
     if (!ticket.current || error.name === "AbortError") return;
-    view.append(message(error.message, true));
+    view.append(message(error.message, true, () => show()));
   } finally { clearTimeout(showSkeleton); }
   if (!ticket.current) return;
   skeleton.remove();
